@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.3.0.0",
+    "AssemblyVersion": "0.4.0.0",
     "Description": "Configure your device with /pager. Test with /pagertest. Also supports legacy webhooks.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.3.0/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.3.0/DalamudIoT.zip",
-    "LastUpdate": 1797927362,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.4.0/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.4.0/DalamudIoT.zip",
+    "LastUpdate": 1797927662,
     "DownloadCount": 0,
-    "Changelog": "/pager toggles settings. Direct duty alerts stay on while the queue is Ready, then turn off. Sonar and tests keep their configured duration."
+    "Changelog": "Independent light targets for Duty and Sonar. For the split matrix, open /pager, click Use 4x4 corners and Save."
   }
 ]

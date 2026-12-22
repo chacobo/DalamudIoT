@@ -47,7 +47,13 @@ public sealed class Plugin : IDalamudPlugin
             && url.Scheme is "http" or "https" && url.AbsolutePath.StartsWith("/api/webhook/", StringComparison.Ordinal)
             && url.Segments.Length == 4 && url.UserInfo == "" && url.Query == "" && url.Fragment == "")
             endpoint = url;
-        saved = Api.GetPluginConfig() as Settings ?? new Settings { Direct = endpoint is null };
+        if (Api.GetPluginConfig() is Settings existing)
+            saved = existing;
+        else
+        {
+            saved = new Settings { Direct = endpoint is null };
+            saved.UseCorners();
+        }
         draft = saved.Copy();
         Api.UiBuilder.Draw += Draw;
         Api.UiBuilder.OpenConfigUi += Open;
@@ -75,7 +81,10 @@ public sealed class Plugin : IDalamudPlugin
             if (draft.Direct)
             {
                 ImGui.InputText("Device IPv4", ref draft.Address, 15);
-                ImGui.InputText("Light name", ref draft.LightName, 100);
+                if (ImGui.Button("Use 4x4 corners")) draft.UseCorners();
+                ImGui.InputText("Duty light", ref draft.LightName, 100);
+                ImGui.InputText("Sonar light", ref draft.SonarLightName, 100);
+                ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
                 ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
                 ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
                 ImGui.SliderInt("Sonar/test seconds", ref draft.Seconds, 1, 60);
@@ -88,7 +97,7 @@ public sealed class Plugin : IDalamudPlugin
             ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
             if (ImGui.Button("Save"))
             {
-                if (draft.Direct && draft.Flash(false) is null)
+                if (draft.Direct && (draft.Flash(false) is null || draft.Flash(true) is null))
                     status = "Check private IPv4 address and light name.";
                 else
                 {
@@ -167,13 +176,14 @@ public sealed class Plugin : IDalamudPlugin
     private void Send(string kind, Settings? preview = null, bool sonar = false)
     {
         var config = preview ?? saved;
-        if (dutyLight is not null && config.Direct)
+        var url = config.Direct ? config.Flash(sonar || kind == "sonar_relay") : endpoint;
+        if (dutyLight is not null && config.Direct &&
+            url?.GetLeftPart(UriPartial.Path) == dutyLight.GetLeftPart(UriPartial.Path))
         {
             if (kind == "sonar_relay") pendingSonar = true;
             else status = "Duty active. Test after the ready check.";
             return;
         }
-        var url = config.Direct ? config.Flash(sonar || kind == "sonar_relay") : endpoint;
         if (url is null)
         {
             status = config.Direct ? "Check private IPv4 address and light name." : "Configure webhook.txt and reload.";

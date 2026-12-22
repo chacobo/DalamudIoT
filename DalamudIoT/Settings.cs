@@ -12,6 +12,7 @@ public sealed class Settings : IPluginConfiguration
     public bool Direct = true;
     public string Address = "";
     public string LightName = "Onboard RGB";
+    public string SonarLightName = "";
     public bool Duty = true;
     public bool Sonar = true;
     public Vector3 DutyColor = Vector3.UnitY;
@@ -21,16 +22,23 @@ public sealed class Settings : IPluginConfiguration
 
     internal Settings Copy() => (Settings)MemberwiseClone();
 
+    internal void UseCorners()
+    {
+        LightName = "Matrix Top Left";
+        SonarLightName = "Matrix Top Right";
+    }
+
     internal Uri? Flash(bool sonar, int? seconds = null)
     {
-        if (string.IsNullOrWhiteSpace(LightName) || LightName.Trim() is "." or ".." ||
-            LightName.Contains('/') || !IPAddress.TryParse(Address.Trim(), out var ip) ||
+        var name = sonar && !string.IsNullOrWhiteSpace(SonarLightName) ? SonarLightName : LightName;
+        if (string.IsNullOrWhiteSpace(name) || name.Trim() is "." or ".." ||
+            name.Contains('/') || !IPAddress.TryParse(Address.Trim(), out var ip) ||
             ip.GetAddressBytes() is not ([10, _, _, _] or [192, 168, _, _] or [172, >= 16 and <= 31, _, _]))
             return null;
 
         var color = sonar ? SonarColor : DutyColor;
         static int Byte(float value) => (int)MathF.Round(Math.Clamp(value, 0, 1) * 255);
         var brightness = Byte(Math.Clamp(Brightness, 1, 100) / 100f);
-        return new Uri($"http://{ip}/light/{Uri.EscapeDataString(LightName.Trim())}/turn_on?r={Byte(color.X)}&g={Byte(color.Y)}&b={Byte(color.Z)}&brightness={brightness}&flash={Math.Clamp(seconds ?? Seconds, 1, 60)}");
+        return new Uri($"http://{ip}/light/{Uri.EscapeDataString(name.Trim())}/turn_on?r={Byte(color.X)}&g={Byte(color.Y)}&b={Byte(color.Z)}&brightness={brightness}&flash={Math.Clamp(seconds ?? Seconds, 1, 60)}");
     }
 }
