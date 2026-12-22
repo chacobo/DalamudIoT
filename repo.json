@@ -1,0 +1,22 @@
+[
+  {
+    "Author": "chacobo",
+    "Name": "DalamudIoT",
+    "InternalName": "DalamudIoT",
+    "AssemblyVersion": "0.1.0.0",
+    "Description": "Connect notification devices through a webhook receiver. Use /pagertest to test delivery.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/chacobo/DalamudIoT",
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "Send Duty Finder and Sonar alerts to a webhook.",
+    "AcceptsFeedback": true,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.1.0/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.1.0/DalamudIoT.zip",
+    "LastUpdate": 1797925114,
+    "DownloadCount": 0
+  }
+]

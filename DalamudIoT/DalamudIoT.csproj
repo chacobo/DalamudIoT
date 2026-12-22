@@ -1,0 +1,10 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Author>chacobo</Author>
+    <Name>DalamudIoT</Name>
+    <RepoUrl>https://github.com/chacobo/DalamudIoT</RepoUrl>
+    <Punchline>Send Duty Finder and Sonar alerts to a webhook.</Punchline>
+    <Description>Connect notification devices through a webhook receiver. Use /pagertest to test delivery.</Description>
+  </PropertyGroup>
+</Project>
