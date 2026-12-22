@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.5.0.0",
+    "AssemblyVersion": "0.5.1.0",
     "Description": "Configure your device with /pager. Test with /pagertest. Also supports legacy webhooks.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.5.0/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.5.0/DalamudIoT.zip",
-    "LastUpdate": 1797929152,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.5.1/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.5.1/DalamudIoT.zip",
+    "LastUpdate": 1797940694,
     "DownloadCount": 0,
-    "Changelog": "Track Sonar hunts until the last death report or manual dismissal. Enable hunt and death chat reports in Sonar. FATE alerts remain timed."
+    "Changelog": "Fix Sonar deaths remaining active when travel links or other text follow the kill report."
   }
 ]

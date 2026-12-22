@@ -14,6 +14,7 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.Enums;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
@@ -204,16 +205,21 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnChat(IHandleableChatMessage chat)
     {
-        if (!saved.Sonar || chat.Sender.TextValue != "Sonar" || !chat.Message.Payloads.Any(p => p is MapLinkPayload))
+        if (!saved.Sonar || chat.Sender.TextValue != "Sonar")
             return;
-        var text = chat.Message.TextValue.TrimEnd();
+        var message = chat.OriginalMessage.ToDalamudString();
+        if (!message.Payloads.Any(p => p is MapLinkPayload)) return;
+        var text = message.TextValue.TrimEnd();
         var now = Environment.TickCount64;
-        var dead = text.EndsWith(" was just killed", StringComparison.Ordinal);
+        // Travel plugins can append links after Sonar's death marker.
+        var marker = text.IndexOf("> was just killed", StringComparison.Ordinal);
+        var dead = marker >= 0 || text.EndsWith(" was just killed", StringComparison.Ordinal);
+        if (marker >= 0) text = text[..(marker + 1)];
         if (saved.Direct)
         {
             // Sonar puts the rank and name before the map link, then instance and
             // <world> after the coordinates. A hunt may move before it dies.
-            var name = string.Concat(chat.Message.Payloads.TakeWhile(p => p is not MapLinkPayload)
+            var name = string.Concat(message.Payloads.TakeWhile(p => p is not MapLinkPayload)
                 .OfType<TextPayload>().Select(p => p.Text)).Trim();
             var start = text.LastIndexOf('<');
             var end = text.LastIndexOf('>');
