@@ -3,8 +3,8 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.1.0.0",
-    "Description": "Connect notification devices through a webhook receiver. Use /pagertest to test delivery.",
+    "AssemblyVersion": "0.2.0.0",
+    "Description": "Configure your device with /pager. Test with /pagertest. Also supports legacy webhooks.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
     "DalamudApiLevel": 15,
@@ -12,11 +12,12 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "Punchline": "Send Duty Finder and Sonar alerts to a webhook.",
+    "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.1.0/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.1.0/DalamudIoT.zip",
-    "LastUpdate": 1797925114,
-    "DownloadCount": 0
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.2.0/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.2.0/DalamudIoT.zip",
+    "LastUpdate": 1797926960,
+    "DownloadCount": 0,
+    "Changelog": "Direct ESPHome support. Open /pager to configure device, colors, duration, brightness and independent alerts."
   }
 ]

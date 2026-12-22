@@ -1,0 +1,36 @@
+using System;
+using System.Net;
+using System.Numerics;
+using Dalamud.Configuration;
+
+namespace DalamudIoT;
+
+[Serializable]
+public sealed class Settings : IPluginConfiguration
+{
+    public int Version { get; set; } = 1;
+    public bool Direct = true;
+    public string Address = "";
+    public string LightName = "Onboard RGB";
+    public bool Duty = true;
+    public bool Sonar = true;
+    public Vector3 DutyColor = Vector3.UnitY;
+    public Vector3 SonarColor = new(0, 0.5f, 1);
+    public int Brightness = 10;
+    public int Seconds = 5;
+
+    internal Settings Copy() => (Settings)MemberwiseClone();
+
+    internal Uri? Flash(bool sonar)
+    {
+        if (string.IsNullOrWhiteSpace(LightName) || LightName.Trim() is "." or ".." ||
+            LightName.Contains('/') || !IPAddress.TryParse(Address.Trim(), out var ip) ||
+            ip.GetAddressBytes() is not ([10, _, _, _] or [192, 168, _, _] or [172, >= 16 and <= 31, _, _]))
+            return null;
+
+        var color = sonar ? SonarColor : DutyColor;
+        static int Byte(float value) => (int)MathF.Round(Math.Clamp(value, 0, 1) * 255);
+        var brightness = Byte(Math.Clamp(Brightness, 1, 100) / 100f);
+        return new Uri($"http://{ip}/light/{Uri.EscapeDataString(LightName.Trim())}/turn_on?r={Byte(color.X)}&g={Byte(color.Y)}&b={Byte(color.Z)}&brightness={brightness}&flash={Math.Clamp(Seconds, 1, 60)}");
+    }
+}
