@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Chat;
@@ -25,6 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ICommandManager Commands { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
 
     private readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromSeconds(3) };
@@ -36,6 +38,8 @@ public sealed class Plugin : IDalamudPlugin
     private string? lastRelay;
     private long lastTime;
     private long nextCheck, renewAt;
+    private int popPending;
+    private long popFallbackUntil;
     private Uri? dutyLight;
     private bool pendingSonar;
     private Task delivery = Task.CompletedTask;
@@ -120,17 +124,36 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnDuty(ContentFinderCondition duty)
     {
-        if (saved.Duty && !saved.Direct) Send("duty_ready");
+        // CfPop runs on a worker thread. Handle it on the next framework tick.
+        Interlocked.Exchange(ref popPending, 1);
     }
 
     private unsafe void OnUpdate(IFramework framework)
     {
         var now = Environment.TickCount64;
-        if (now < nextCheck) return;
+        var popped = Interlocked.Exchange(ref popPending, 0) != 0;
+        if (!popped && now < nextCheck) return;
         nextCheck = now + 100;
-        var finder = saved.Direct && saved.Duty && Client.IsLoggedIn ? ContentsFinder.Instance() : null;
-        // Wait can hide the dialog without answering the ready check.
-        var ready = finder != null && finder->QueueInfo.QueueState == ContentsFinderQueueState.Ready;
+        if (popped && saved.Duty && !saved.Direct) Send("duty_ready");
+        var enabled = saved.Direct && saved.Duty && Client.IsLoggedIn;
+        var finder = enabled ? ContentsFinder.Instance() : null;
+        var state = finder == null ? ContentsFinderQueueState.None : finder->QueueInfo.QueueState;
+        var answered = state is ContentsFinderQueueState.Accepted or ContentsFinderQueueState.InContent;
+        var ready = state == ContentsFinderQueueState.Ready;
+        if (enabled && !answered && !ready)
+        {
+            var prompt = GameGui.GetAddonByName("ContentsFinderConfirm", 1);
+            ready = !prompt.IsNull && prompt.IsVisible;
+        }
+        // A pop can precede both UI and queue state, or neither may be observable.
+        // Once either confirms the pop, follow its lifetime instead of the timer.
+        if (!enabled || answered || ready)
+            popFallbackUntil = 0;
+        else if (popped)
+            popFallbackUntil = now + 5000;
+        if (popped && saved.Direct)
+            Log.Information($"Duty pop: enabled={saved.Duty}, loggedIn={Client.IsLoggedIn}, queue={state}, confirmed={ready}");
+        ready |= now < popFallbackUntil;
         if (!ready || !ReferenceEquals(saved, activeSettings))
         {
             StopDuty();

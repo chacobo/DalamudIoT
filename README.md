@@ -33,7 +33,7 @@ Defaults: green for duty, blue for Sonar, 10% brightness, five seconds for Sonar
 
 ### Duty lifetime
 
-Direct mode reads the game's Duty Finder queue state every 100 ms. Green stays on while the state is `Ready`, including when **Wait** hides the prompt if the game keeps that state. Accepting, withdrawing, expiry or a return to the queue ends the alert and sends `turn_off`. No buttons are clicked or intercepted.
+Direct mode listens for Dalamud's `CfPop` event and checks the queue state and confirmation dialog every 100 ms. Green stays on while the state is `Ready` or the unanswered prompt is visible. **Wait** can hide the prompt while the queue stays `Ready`. If neither signal confirms the event, a five-second fallback alert still runs. Acceptance or entering the duty cancels it. No buttons are clicked or intercepted. Check the Dalamud log for `Duty pop:` and `Pager duty_ready` to distinguish event detection from HTTP delivery.
 
 Separate duty and Sonar lights can run simultaneously. The corner preset leaves the bottom two quadrants unused. When both alerts share a light, a duty alert blocks tests on that light and combines overlapping Sonar relays into one flash afterward. The plugin renews an eight-second duty flash every four seconds so that if the PC disconnects, the board restores the previous state automatically. Keep the lights off when idle.
 
