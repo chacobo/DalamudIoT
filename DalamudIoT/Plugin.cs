@@ -11,6 +11,8 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Enums;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Lumina.Excel.Sheets;
 
 namespace DalamudIoT;
@@ -22,6 +24,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static ICommandManager Commands { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
 
     private readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromSeconds(3) };
@@ -32,6 +35,10 @@ public sealed class Plugin : IDalamudPlugin
     private volatile string status = "";
     private string? lastRelay;
     private long lastTime;
+    private long nextCheck, renewAt;
+    private Uri? dutyLight;
+    private bool pendingSonar;
+    private Task delivery = Task.CompletedTask;
 
     public Plugin()
     {
@@ -45,9 +52,10 @@ public sealed class Plugin : IDalamudPlugin
         Api.UiBuilder.Draw += Draw;
         Api.UiBuilder.OpenConfigUi += Open;
         Api.UiBuilder.OpenMainUi += Open;
-        Commands.AddHandler("/pager", new CommandInfo((_, _) => Open())
-            { HelpMessage = "Configure DalamudIoT alerts." });
+        Commands.AddHandler("/pager", new CommandInfo((_, _) => visible = !visible)
+            { HelpMessage = "Toggle DalamudIoT settings." });
 
+        Framework.Update += OnUpdate;
         Client.CfPop += OnDuty;
         Chat.ChatMessage += OnChat;
         Commands.AddHandler("/pagertest", new CommandInfo((_, _) => Send("test"))
@@ -70,7 +78,8 @@ public sealed class Plugin : IDalamudPlugin
                 ImGui.InputText("Light name", ref draft.LightName, 100);
                 ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
                 ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
-                ImGui.SliderInt("Duration (seconds)", ref draft.Seconds, 1, 60);
+                ImGui.SliderInt("Sonar/test seconds", ref draft.Seconds, 1, 60);
+                ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
                 ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
                 ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
             }
@@ -102,7 +111,43 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnDuty(ContentFinderCondition duty)
     {
-        if (saved.Duty) Send("duty_ready");
+        if (saved.Duty && !saved.Direct) Send("duty_ready");
+    }
+
+    private unsafe void OnUpdate(IFramework framework)
+    {
+        var now = Environment.TickCount64;
+        if (now < nextCheck) return;
+        nextCheck = now + 100;
+        var finder = saved.Direct && saved.Duty && Client.IsLoggedIn ? ContentsFinder.Instance() : null;
+        // Wait can hide the dialog without answering the ready check.
+        var ready = finder != null && finder->QueueInfo.QueueState == ContentsFinderQueueState.Ready;
+        if (!ready || !ReferenceEquals(saved, activeSettings))
+        {
+            StopDuty();
+            if (!ready)
+            {
+                if (pendingSonar && saved.Direct && saved.Sonar && Client.IsLoggedIn) Send("sonar_relay");
+                pendingSonar = false;
+                return;
+            }
+            activeSettings = saved;
+            dutyLight = saved.Flash(false, 8);
+        }
+        if (dutyLight is null || now < renewAt) return;
+        renewAt = now + 4000;
+        QueuePost(dutyLight, "duty_ready", true);
+    }
+
+    private Settings? activeSettings;
+
+    private void StopDuty()
+    {
+        if (dutyLight is not null)
+            QueuePost(new Uri(dutyLight, "turn_off?transition=0"), "duty_end", true);
+        dutyLight = null;
+        activeSettings = null;
+        renewAt = 0;
     }
 
     private void OnChat(IHandleableChatMessage chat)
@@ -122,6 +167,12 @@ public sealed class Plugin : IDalamudPlugin
     private void Send(string kind, Settings? preview = null, bool sonar = false)
     {
         var config = preview ?? saved;
+        if (dutyLight is not null && config.Direct)
+        {
+            if (kind == "sonar_relay") pendingSonar = true;
+            else status = "Duty active. Test after the ready check.";
+            return;
+        }
         var url = config.Direct ? config.Flash(sonar || kind == "sonar_relay") : endpoint;
         if (url is null)
         {
@@ -130,7 +181,19 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
         status = "Sending...";
-        _ = PostAsync(url, kind, config.Direct);
+        QueuePost(url, kind, config.Direct);
+    }
+
+    // Preserve command order even when a response arrives after the ready check ends.
+    private void QueuePost(Uri url, string kind, bool direct)
+    {
+        delivery = DeliverAfter(delivery, url, kind, direct);
+    }
+
+    private async Task DeliverAfter(Task previous, Uri url, string kind, bool direct)
+    {
+        await previous.ConfigureAwait(false);
+        await PostAsync(url, kind, direct).ConfigureAwait(false);
     }
 
     private async Task PostAsync(Uri url, string kind, bool direct)
@@ -153,6 +216,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        Framework.Update -= OnUpdate;
         Client.CfPop -= OnDuty;
         Chat.ChatMessage -= OnChat;
         Api.UiBuilder.Draw -= Draw;
@@ -160,6 +224,7 @@ public sealed class Plugin : IDalamudPlugin
         Api.UiBuilder.OpenMainUi -= Open;
         Commands.RemoveHandler("/pager");
         Commands.RemoveHandler("/pagertest");
-        http.Dispose();
+        StopDuty();
+        _ = delivery.ContinueWith(_ => http.Dispose(), TaskScheduler.Default);
     }
 }

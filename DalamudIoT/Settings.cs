@@ -21,7 +21,7 @@ public sealed class Settings : IPluginConfiguration
 
     internal Settings Copy() => (Settings)MemberwiseClone();
 
-    internal Uri? Flash(bool sonar)
+    internal Uri? Flash(bool sonar, int? seconds = null)
     {
         if (string.IsNullOrWhiteSpace(LightName) || LightName.Trim() is "." or ".." ||
             LightName.Contains('/') || !IPAddress.TryParse(Address.Trim(), out var ip) ||
@@ -31,6 +31,6 @@ public sealed class Settings : IPluginConfiguration
         var color = sonar ? SonarColor : DutyColor;
         static int Byte(float value) => (int)MathF.Round(Math.Clamp(value, 0, 1) * 255);
         var brightness = Byte(Math.Clamp(Brightness, 1, 100) / 100f);
-        return new Uri($"http://{ip}/light/{Uri.EscapeDataString(LightName.Trim())}/turn_on?r={Byte(color.X)}&g={Byte(color.Y)}&b={Byte(color.Z)}&brightness={brightness}&flash={Math.Clamp(Seconds, 1, 60)}");
+        return new Uri($"http://{ip}/light/{Uri.EscapeDataString(LightName.Trim())}/turn_on?r={Byte(color.X)}&g={Byte(color.Y)}&b={Byte(color.Z)}&brightness={brightness}&flash={Math.Clamp(seconds ?? Seconds, 1, 60)}");
     }
 }
