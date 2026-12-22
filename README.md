@@ -1,52 +1,88 @@
 # DalamudIoT
 
-Experimental Dalamud API 15 plugin for Duty Finder and Sonar alerts. Send timed RGB flashes directly to ESPHome over your LAN. No Home Assistant or separate receiver is required in direct mode.
+Light up an ESPHome RGB device when your FFXIV duty is ready or Sonar posts a hunt relay. This experimental Dalamud plugin connects directly over your local network. No Home Assistant or cloud service is required.
+
+| Alert | Default color | 8×8 matrix preset | Duration |
+| --- | --- | --- | --- |
+| Duty Finder | Green | Top-left 4×4 | While your response is pending |
+| Sonar | Blue | Top-right 4×4 | 5 seconds |
+
+Both corners can light up at once. The bottom two stay free. You can also use a single RGB light.
 
 ## Install
 
-In `/xlsettings` → Experimental → Custom Plugin Repositories, add and enable:
+1. Open `/xlsettings` → **Experimental** → **Custom Plugin Repositories**.
+2. Add this URL, enable the repository, and save:
 
-```
-https://raw.githubusercontent.com/chacobo/DalamudIoT/main/repo.json
-```
-
-Save, open `/xlplugins`, and install **DalamudIoT**.
-
-## Direct ESPHome setup
-
-1. On a trusted, isolated LAN, configure ESPHome RGB lights with `restore_mode: ALWAYS_OFF`. Enable the ESPHome REST API by adding this top-level block to the device YAML and flashing it:
-
-   ```yaml
-   web_server:
-     port: 80
-     local: true
-     log: false
-     ota: false
+   ```text
+   https://raw.githubusercontent.com/chacobo/DalamudIoT/main/repo.json
    ```
 
-   This exposes unauthenticated HTTP controls for all non-internal entities. Restrict access to trusted devices. Never forward this port to the Internet. The native ESPHome API and native OTA settings are separate.
+3. Open `/xlplugins`, search for **DalamudIoT**, and select **Install**.
 
-2. Open `/pager`, select **Direct ESPHome connection**, and enter the device's private IPv4 address without a port or URL. Reserve the address in DHCP or use a static address. The **Use 4x4 corners** preset sets Duty to `Matrix Top Left` and Sonar to `Matrix Top Right`. Existing installations keep their saved names until you select the preset and save. The firmware must expose those lights. For other hardware, enter the exact light names (ESPHome 2026.12) or object IDs if your firmware uses older routes. Leave Sonar blank to share one light.
-3. Choose brightness, colors and Sonar/test duration. Enable each alert independently. **Test duty** and **Test Sonar** preview unsaved settings. Click **Save** to use them for live events. `/pagertest` uses the saved duty color. `/pager` toggles the settings window. Check the window or Dalamud log for HTTP status.
+## Connect and test
 
-Defaults: green for duty, blue for Sonar, 10% brightness, five seconds for Sonar and tests. On a device with 20% channel correction and gamma 1, this gives about 2% peak output. The plugin POSTs to `/light/<encoded light name>/turn_on` with `r`, `g`, `b`, `brightness` and `flash` (seconds). HTTP success indicates acceptance; verify the physical light separately.
+If your device doesn't have the ESPHome web server enabled, [configure it first](#esphome-setup).
 
-### Duty lifetime
+1. Run `/pager` and enable **Direct ESPHome connection**.
+2. Enter the device’s private IPv4 address without `http://` or a port.
+3. Choose your light setup:
+   - **Split matrix:** Click **Use 4x4 corners**. The firmware must already expose `Matrix Top Left` and `Matrix Top Right`. The preset fills in the names; it doesn't split the hardware.
+   - **Single light:** Enter its exact name under **Duty light** and leave **Sonar light** blank.
+   - **Two other lights:** Enter each light’s exact name.
+4. Click **Test duty** and **Test Sonar** to preview your settings. Both tests default to five seconds at 10% brightness.
+5. Enable the alerts you want and click **Save**. Run `/pagertest` to check the saved duty color. Run `/pager` again to close settings.
 
-Direct mode listens for Dalamud's `CfPop` event and checks the queue state and confirmation dialog every 100 ms. Green stays on while the state is `Ready` or the unanswered prompt is visible. **Wait** can hide the prompt while the queue stays `Ready`. If neither signal confirms the event, a five-second fallback alert still runs. Acceptance or entering the duty cancels it. No buttons are clicked or intercepted. Check the Dalamud log for `Duty pop:` and `Pager duty_ready` to distinguish event detection from HTTP delivery.
+Upgrading from a single light? Your saved names stay in place until you select the corner preset and save.
 
-Separate duty and Sonar lights can run simultaneously. The corner preset leaves the bottom two quadrants unused. When both alerts share a light, a duty alert blocks tests on that light and combines overlapping Sonar relays into one flash afterward. The plugin renews an eight-second duty flash every four seconds so that if the PC disconnects, the board restores the previous state automatically. Keep the lights off when idle.
+## ESPHome setup
 
-## Legacy webhook mode
+> [!WARNING]
+> This setup exposes unauthenticated HTTP controls for all non-internal entities. Use a trusted, isolated network. Never forward port 80 to the internet.
 
-Existing valid `webhook.txt` installations default to webhook mode on first upgrade. To configure manually, disable direct mode in `/pager`, save, and create `webhook.txt` in the DalamudIoT plugin configuration directory.
+Set `restore_mode: ALWAYS_OFF` on each RGB light. Add this top-level block to the device YAML and flash the firmware:
 
-Use one URL, such as `http://127.0.0.1:8123/api/webhook/REPLACE_WITH_SECRET`. Use HTTPS outside a trusted network. Keep the URL private.
+```yaml
+web_server:
+  port: 80
+  local: true
+  log: false
+  ota: false
+```
 
-Reload the plugin, run `/pagertest`, and check the log for the HTTP response.
+Reserve the device’s IP address in DHCP or use a static address. ESPHome’s native API alone cannot receive the plugin’s HTTP commands.
 
-The plugin POSTs `{"version":1,"type":"test"}`. Duty Finder pops use `duty_ready`. Sonar chat messages containing a map link use `sonar_relay`. Detection depends on Sonar chat formatting. Chat text, coordinates and player names are never sent.
+## How alerts work
 
-## Build
+- **Duty Finder:** The light stays on while the queue reports `Ready` or the unanswered prompt is visible. **Wait** keeps the light on if the queue remains `Ready`. Accepting, withdrawing, or letting the prompt expire normally ends the alert.
+- **Fallback:** If Dalamud reports a pop but neither the queue nor the dialog confirms it, the light flashes for five seconds. If the PC disconnects during a sustained alert, the device restores its previous state within eight seconds.
+- **Sonar:** The plugin watches for chat messages from `Sonar` containing a map link. The duration setting applies to Sonar and tests.
+- **Shared light:** Duty takes priority. Tests on that light are blocked, and overlapping Sonar relays produce one flash afterward.
 
-With .NET 10 and Dalamud API 15 development files installed, set `DALAMUD_HOME` to the directory containing `Dalamud.dll` and run `dotnet build DalamudIoT -c Release`.
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Test fails or returns HTTP 404 | Open `http://<device-ip>/` from the game PC. Check the light names, including spaces and capitalization. Older ESPHome versions may use object IDs instead. |
+| `/pagertest` works but a duty pop is missed | Confirm **Duty Finder alerts** is enabled and saved. Look for `Duty pop:` in the Dalamud log to check event detection and `Pager duty_ready` for the HTTP response. |
+| Sonar doesn't trigger | Confirm **Sonar alerts** is enabled and that the relay includes a map link in chat. |
+
+## Optional: webhook mode
+
+To send events to an existing receiver, disable **Direct ESPHome connection** in `/pager` and save. Create `webhook.txt` in the DalamudIoT plugin configuration directory with one URL:
+
+```text
+http://127.0.0.1:8123/api/webhook/REPLACE_WITH_SECRET
+```
+
+Keep the URL private. Use HTTPS outside a trusted network. Reload the plugin and run `/pagertest`.
+
+The plugin sends a JSON POST such as `{"version":1,"type":"test"}`. Live event types are `duty_ready` and `sonar_relay`. The payload excludes chat text, coordinates, and player names.
+
+## Build from source
+
+Install .NET 10 and the Dalamud API 15 development files. Set `DALAMUD_HOME` to the directory containing `Dalamud.dll`, then run:
+
+```sh
+dotnet build DalamudIoT -c Release
+```
