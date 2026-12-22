@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Chat;
 using Dalamud.Game.Command;
+using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -41,7 +43,9 @@ public sealed class Plugin : IDalamudPlugin
     private int popPending;
     private long popFallbackUntil;
     private Uri? dutyLight;
-    private bool pendingSonar;
+    private readonly HashSet<string> hunts = new();
+    private long timedUntil, sonarRenewAt;
+    private Uri? sonarLight;
     private Task delivery = Task.CompletedTask;
 
     public Plugin()
@@ -76,6 +80,22 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        if (sonarLight is not null)
+        {
+            var open = true;
+            var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
+                ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
+            try
+            {
+                if (show)
+                {
+                    ImGui.TextUnformatted($"Active hunt reports: {hunts.Count}");
+                    if (ImGui.Button("Turn off Sonar light")) open = false;
+                }
+            }
+            finally { ImGui.End(); }
+            if (!open) ClearSonar();
+        }
         if (!visible) return;
         var expanded = ImGui.Begin("DalamudIoT", ref visible, ImGuiWindowFlags.AlwaysAutoResize);
         try
@@ -91,7 +111,8 @@ public sealed class Plugin : IDalamudPlugin
                 ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
                 ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
                 ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
-                ImGui.SliderInt("Sonar/test seconds", ref draft.Seconds, 1, 60);
+                ImGui.SliderInt("FATE/test seconds", ref draft.Seconds, 1, 60);
+                ImGui.TextUnformatted("Hunts stay lit until reported dead or dismissed.");
                 ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
                 ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
                 ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
@@ -105,6 +126,7 @@ public sealed class Plugin : IDalamudPlugin
                     status = "Check private IPv4 address and light name.";
                 else
                 {
+                    if (!draft.Direct || !draft.Sonar) ClearSonar();
                     saved = draft.Copy();
                     Api.SavePluginConfig(saved);
                     status = "Saved.";
@@ -157,15 +179,13 @@ public sealed class Plugin : IDalamudPlugin
         if (!ready || !ReferenceEquals(saved, activeSettings))
         {
             StopDuty();
-            if (!ready)
+            if (ready)
             {
-                if (pendingSonar && saved.Direct && saved.Sonar && Client.IsLoggedIn) Send("sonar_relay");
-                pendingSonar = false;
-                return;
+                activeSettings = saved;
+                dutyLight = saved.Flash(false, 8);
             }
-            activeSettings = saved;
-            dutyLight = saved.Flash(false, 8);
         }
+        UpdateSonar(now);
         if (dutyLight is null || now < renewAt) return;
         renewAt = now + 4000;
         QueuePost(dutyLight, "duty_ready", true);
@@ -186,25 +206,79 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (!saved.Sonar || chat.Sender.TextValue != "Sonar" || !chat.Message.Payloads.Any(p => p is MapLinkPayload))
             return;
-        var text = chat.Message.TextValue;
+        var text = chat.Message.TextValue.TrimEnd();
         var now = Environment.TickCount64;
-        if (text.EndsWith(" was just killed", StringComparison.Ordinal)
-            || (text == lastRelay && now - lastTime < 10000))
+        var dead = text.EndsWith(" was just killed", StringComparison.Ordinal);
+        if (saved.Direct)
+        {
+            // Sonar puts the rank and name before the map link, then instance and
+            // <world> after the coordinates. A hunt may move before it dies.
+            var name = string.Concat(chat.Message.Payloads.TakeWhile(p => p is not MapLinkPayload)
+                .OfType<TextPayload>().Select(p => p.Text)).Trim();
+            var start = text.LastIndexOf('<');
+            var end = text.LastIndexOf('>');
+            if (name.StartsWith("Rank ", StringComparison.Ordinal) && start >= 0 && end > start)
+            {
+                var beforeWorld = text[..start].TrimEnd();
+                var token = beforeWorld[(beforeWorld.LastIndexOf(' ') + 1)..];
+                var instance = (token.Length == 1 && token[0] is >= (char)SeIconChar.Instance1 and <= (char)SeIconChar.Instance9)
+                    || (token.StartsWith('i') && uint.TryParse(token[1..], out _)) ? token : "";
+                var world = new string(text[(start + 1)..end].Where(char.IsLetterOrDigit).ToArray());
+                var key = $"{name}|{world}|{instance}";
+                if (dead) hunts.Remove(key);
+                else hunts.Add(key);
+            }
+            else if (!dead)
+                timedUntil = now + Math.Clamp(saved.Seconds, 1, 60) * 1000L;
             return;
+        }
+        if (dead || (text == lastRelay && now - lastTime < 10000)) return;
         lastRelay = text;
         lastTime = now;
         Send("sonar_relay");
+    }
+
+    private static bool SameLight(Uri? a, Uri? b) =>
+        a is not null && b is not null && a.GetLeftPart(UriPartial.Path) == b.GetLeftPart(UriPartial.Path);
+
+    private void ClearSonar()
+    {
+        hunts.Clear();
+        timedUntil = 0;
+        StopSonar();
+    }
+
+    private void StopSonar()
+    {
+        if (sonarLight is not null)
+            QueuePost(new Uri(sonarLight, "turn_off?transition=0"), "sonar_end", true);
+        sonarLight = null;
+        sonarRenewAt = 0;
+    }
+
+    private void UpdateSonar(long now)
+    {
+        if (!saved.Direct || !saved.Sonar || !Client.IsLoggedIn || (hunts.Count == 0 && now >= timedUntil))
+        {
+            ClearSonar();
+            return;
+        }
+        var target = saved.Flash(true, 8);
+        if (SameLight(target, dutyLight)) target = null;
+        if (target != sonarLight) StopSonar();
+        sonarLight = target;
+        if (target is null || now < sonarRenewAt) return;
+        sonarRenewAt = now + 4000;
+        QueuePost(target, "sonar_relay", true);
     }
 
     private void Send(string kind, Settings? preview = null, bool sonar = false)
     {
         var config = preview ?? saved;
         var url = config.Direct ? config.Flash(sonar || kind == "sonar_relay") : endpoint;
-        if (dutyLight is not null && config.Direct &&
-            url?.GetLeftPart(UriPartial.Path) == dutyLight.GetLeftPart(UriPartial.Path))
+        if (config.Direct && (SameLight(url, dutyLight) || SameLight(url, sonarLight)))
         {
-            if (kind == "sonar_relay") pendingSonar = true;
-            else status = "Duty active. Test after the ready check.";
+            status = "This light is active. Test after the alert ends.";
             return;
         }
         if (url is null)
@@ -258,6 +332,7 @@ public sealed class Plugin : IDalamudPlugin
         Commands.RemoveHandler("/pager");
         Commands.RemoveHandler("/pagertest");
         StopDuty();
+        ClearSonar();
         _ = delivery.ContinueWith(_ => http.Dispose(), TaskScheduler.Default);
     }
 }

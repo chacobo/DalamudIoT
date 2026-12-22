@@ -5,7 +5,8 @@ Light up an ESPHome RGB device when your FFXIV duty is ready or Sonar posts a hu
 | Alert | Default color | 8×8 matrix preset | Duration |
 | --- | --- | --- | --- |
 | Duty Finder | Green | Top-left 4×4 | While your response is pending |
-| Sonar | Blue | Top-right 4×4 | 5 seconds |
+| Sonar hunts | Blue | Top-right 4×4 | Until the last death report or manual dismissal |
+| Sonar FATEs | Blue | Top-right 4×4 | 5 seconds by default |
 
 Both corners can light up at once. The bottom two stay free. You can also use a single RGB light.
 
@@ -56,8 +57,9 @@ Reserve the device’s IP address in DHCP or use a static address. ESPHome’s n
 
 - **Duty Finder:** The light stays on while the queue reports `Ready` or the unanswered prompt is visible. **Wait** keeps the light on if the queue remains `Ready`. Accepting, withdrawing, or letting the prompt expire normally ends the alert.
 - **Fallback:** If Dalamud reports a pop but neither the queue nor the dialog confirms it, the light flashes for five seconds. If the PC disconnects during a sustained alert, the device restores its previous state within eight seconds.
-- **Sonar:** The plugin watches for chat messages from `Sonar` containing a map link. The duration setting applies to Sonar and tests.
-- **Shared light:** Duty takes priority. Tests on that light are blocked, and overlapping Sonar relays produce one flash afterward.
+- **Sonar hunts:** Enable hunt chat reports and **Show death reports** in Sonar. DalamudIoT matches reports by rank, name, world, and instance. The light stays on until all tracked hunts have a matching death report. If a report is missed, click **Turn off Sonar light** or close the alert window to clear all current reports. The next report can light it again. Logging out also clears the list.
+- **Sonar FATEs and other map links:** These use the **FATE/test seconds** setting. The same popup can dismiss them early.
+- **Shared light:** Duty takes priority. Sonar resumes afterward if a report is still active. Tests are blocked on a light with an active alert.
 
 ## Troubleshooting
 
@@ -65,7 +67,7 @@ Reserve the device’s IP address in DHCP or use a static address. ESPHome’s n
 | --- | --- |
 | Test fails or returns HTTP 404 | Open `http://<device-ip>/` from the game PC. Check the light names, including spaces and capitalization. Older ESPHome versions may use object IDs instead. |
 | `/pagertest` works but a duty pop is missed | Confirm **Duty Finder alerts** is enabled and saved. Look for `Duty pop:` in the Dalamud log to check event detection and `Pager duty_ready` for the HTTP response. |
-| Sonar doesn't trigger | Confirm **Sonar alerts** is enabled and that the relay includes a map link in chat. |
+| Sonar doesn't trigger or stays on | Check **Sonar alerts**, Sonar’s hunt and death chat settings, and any chat suppression during duties. The plugin only tracks reports it sees in chat. |
 
 ## Optional: webhook mode
 
