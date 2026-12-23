@@ -1,0 +1,101 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Dalamud.Game.Text;
+
+namespace DalamudIoT;
+
+internal sealed class Hunt(string name, string world, string instance)
+{
+    internal string Name { get; } = name;
+    internal string World { get; } = world;
+    internal string Instance { get; } = instance;
+    private bool? started;
+    private bool dead;
+    internal bool Dead => dead;
+    internal string Status => started switch { true => "started", false => "full HP", null => "HP unknown" };
+
+    internal static Hunt? Destination(List<Hunt> reports)
+    {
+        Hunt? first = null;
+        foreach (var hunt in reports)
+        {
+            if (hunt.dead || hunt.World.Length == 0) continue;
+            if (first is not null || hunt.started != true) return hunt;
+            first = hunt;
+        }
+        return first;
+    }
+
+    // Sonar chat carries found/death only. Read its optional tracker without retaining
+    // plugin references across reloads. Chat remains authoritative for light lifetime.
+    internal static void ReadHealth(List<Hunt> reports, object? handler) => ReadTracker(reports, handler, null);
+
+    internal static bool Teleport(Hunt hunt, object? handler) => ReadTracker([hunt], handler, hunt);
+
+    private static bool ReadTracker(List<Hunt> reports, object? handler, Hunt? destination)
+    {
+        foreach (var hunt in reports)
+        {
+            hunt.started = null;
+            hunt.dead = false;
+        }
+        if (handler?.GetType().FullName != "SonarPlugin.SonarCommands") return false;
+        try
+        {
+            var client = handler.GetType().GetProperty("Client", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(handler);
+            if (client is null) return false;
+            var assembly = client.GetType().Assembly;
+            var stateType = assembly.GetType("Sonar.Trackers.RelayState");
+            if (stateType is null) return false;
+            var getWorld = assembly.GetType("Sonar.Data.Extensions.SonarDataExtensions")?.GetMethod("GetWorld", [stateType]);
+            // RelayState<T> hides the base Relay property.
+            var relayProperty = stateType.GetProperty("Relay");
+            var tracker = Read(Read(client, "Trackers"), "Hunts");
+            if (getWorld is null || Read(Read(tracker, "Data"), "States") is not IEnumerable states) return false;
+            foreach (var entry in states)
+            {
+                var state = Read(entry, "Value");
+                if (state is null || Read(state, "InstanceId") is not uint id) continue;
+                var instance = id switch
+                {
+                    0 => "",
+                    <= 9 => ((char)((uint)SeIconChar.Instance1 + id - 1)).ToString(),
+                    _ => $"i{id}"
+                };
+                var info = Read(state, "Info");
+                var name = $"Rank {Read(info, "Rank")}: {Read(info, "Name")}";
+                if (!reports.Any(h => h.Name == name && h.Instance == instance)) continue;
+                var world = Read(getWorld.Invoke(null, [state]), "Name") as string;
+                var match = reports.Find(h => h.World == world && h.Name == name && h.Instance == instance);
+                if (match is null) continue;
+                var relay = relayProperty?.GetValue(state);
+                if (Read(relay, "CurrentHp") is uint hp && Read(relay, "MaxHp") is uint max && max > 0)
+                {
+                    match.started = hp < max;
+                    match.dead = hp == 0;
+                    if (match == destination && hp > 0 && relay is not null)
+                    {
+                        // Use Sonar's single-argument overload only after verifying the world.
+                        // The two-argument overload can redirect to a city on mismatch.
+                        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                        var window = handler.GetType().GetProperty("MainWindow", flags)?.GetValue(handler);
+                        var manager = window?.GetType().GetProperty("Aetherytes", flags)?.GetValue(window);
+                        var teleport = manager?.GetType().GetMethod("TeleportToClosest", [relay.GetType()]);
+                        return teleport?.Invoke(manager, [relay]) is true;
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // An incompatible or unloading Sonar must never block the popup or /li.
+        }
+        return false;
+    }
+
+    private static object? Read(object? source, string property) =>
+        source?.GetType().GetProperty(property)?.GetValue(source);
+}
