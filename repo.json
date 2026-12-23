@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.4.0",
+    "AssemblyVersion": "0.6.5.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.4/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.4/DalamudIoT.zip",
-    "LastUpdate": 1798059511,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.5/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.5/DalamudIoT.zip",
+    "LastUpdate": 1798062971,
     "DownloadCount": 0,
-    "Changelog": "Adds Lifestream travel to the Sonar popup. Travel home immediately disbands your party if you lead, or leaves it as a member, before /li. The popup remains for 10 seconds after the last hunt dies. Optional closest-aetheryte teleport triggers on the first ready check after arrival. In-game verification pending."
+    "Changelog": "Travel now requests Sonar's closest aetheryte directly on the same world or after world travel. The toggle was removed. Leave / Travel home leaves or immediately disbands your party if you lead, then uses /li while visiting or Lifestream's configured gateway when home. Teleports can spend gil. In-game verification pending."
   }
 ]
