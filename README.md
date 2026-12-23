@@ -69,17 +69,11 @@ Reserve the device’s IP address in DHCP or use a static address. ESPHome’s n
 | `/pagertest` works but a duty pop is missed | Confirm **Duty Finder alerts** is enabled and saved. Look for `Duty pop:` in the Dalamud log to check event detection and `Pager duty_ready` for the HTTP response. |
 | Sonar doesn't trigger or stays on | Check **Sonar alerts**, Sonar’s hunt and death chat settings, and any chat suppression during duties. The plugin only tracks reports it sees in chat. |
 
-## Optional: webhook mode
+## Optional: GamePager mode (0.6.0)
 
-To send events to an existing receiver, disable **Direct ESPHome connection** in `/pager` and save. Create `webhook.txt` in the DalamudIoT plugin configuration directory with one URL:
+Run GamePager under the same Windows account, configure its device and/or webhook, then disable **Direct ESPHome connection** in `/pager`, save and run `/pagertest`. The plugin sends alert state and a heartbeat to localhost using `%APPDATA%\GamePager\bridge.key`. No player names or chat text are sent.
 
-```text
-http://127.0.0.1:8123/api/webhook/REPLACE_WITH_SECRET
-```
-
-Keep the URL private. Use HTTPS outside a trusted network. Reload the plugin and run `/pagertest`.
-
-The plugin sends a JSON POST such as `{"version":1,"type":"test"}`. Live event types are `duty_ready` and `sonar_relay`. The payload excludes chat text, coordinates, and player names.
+**Migration:** 0.6.0 replaces legacy webhook mode with GamePager. Copy the existing URL into GamePager before upgrading. The plugin no longer reads `webhook.txt`; remove that file after verifying delivery. Direct ESPHome settings remain available.
 
 ## Build from source
 

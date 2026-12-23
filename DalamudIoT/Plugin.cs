@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Net.Http.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
@@ -33,13 +32,12 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromSeconds(3) };
-    private readonly Uri? endpoint;
+    private static readonly Uri Heartbeat = new("http://127.0.0.1:43172/v1/heartbeat");
+    private long nextHeartbeat;
     private Settings saved;
     private Settings draft;
     private bool visible;
     private volatile string status = "";
-    private string? lastRelay;
-    private long lastTime;
     private long nextCheck, renewAt;
     private int popPending;
     private long popFallbackUntil;
@@ -51,16 +49,11 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
-        var file = Path.Combine(Api.GetPluginConfigDirectory(), "webhook.txt");
-        if (File.Exists(file) && Uri.TryCreate(File.ReadAllText(file).Trim(), UriKind.Absolute, out var url)
-            && url.Scheme is "http" or "https" && url.AbsolutePath.StartsWith("/api/webhook/", StringComparison.Ordinal)
-            && url.Segments.Length == 4 && url.UserInfo == "" && url.Query == "" && url.Fragment == "")
-            endpoint = url;
         if (Api.GetPluginConfig() is Settings existing)
             saved = existing;
         else
         {
-            saved = new Settings { Direct = endpoint is null };
+            saved = new Settings();
             saved.UseCorners();
         }
         draft = saved.Copy();
@@ -112,13 +105,13 @@ public sealed class Plugin : IDalamudPlugin
                 ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
                 ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
                 ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
-                ImGui.SliderInt("FATE/test seconds", ref draft.Seconds, 1, 60);
                 ImGui.TextUnformatted("Hunts stay lit until reported dead or dismissed.");
                 ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
                 ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
                 ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
             }
-            else ImGui.TextUnformatted(endpoint is null ? "Set webhook.txt and reload the plugin." : "Using webhook.txt");
+            else ImGui.TextUnformatted("GamePager mode: run GamePager on this PC.");
+            ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
             ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
             ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
             if (ImGui.Button("Save"))
@@ -127,19 +120,16 @@ public sealed class Plugin : IDalamudPlugin
                     status = "Check private IPv4 address and light name.";
                 else
                 {
-                    if (!draft.Direct || !draft.Sonar) ClearSonar();
+                    if (!draft.Sonar) ClearSonar();
                     saved = draft.Copy();
                     Api.SavePluginConfig(saved);
                     status = "Saved.";
                 }
             }
             ImGui.SameLine();
-            if (ImGui.Button(draft.Direct ? "Test duty" : "Test webhook")) Send("test", draft);
-            if (draft.Direct)
-            {
-                ImGui.SameLine();
-                if (ImGui.Button("Test Sonar")) Send("test", draft, true);
-            }
+            if (ImGui.Button("Test duty")) Send("test", draft);
+            ImGui.SameLine();
+            if (ImGui.Button("Test Sonar")) Send("test", draft, true);
             ImGui.TextUnformatted(status);
         }
         finally { ImGui.End(); }
@@ -157,8 +147,12 @@ public sealed class Plugin : IDalamudPlugin
         var popped = Interlocked.Exchange(ref popPending, 0) != 0;
         if (!popped && now < nextCheck) return;
         nextCheck = now + 100;
-        if (popped && saved.Duty && !saved.Direct) Send("duty_ready");
-        var enabled = saved.Direct && saved.Duty && Client.IsLoggedIn;
+        if (!saved.Direct && now >= nextHeartbeat && delivery.IsCompleted)
+        {
+            nextHeartbeat = now + 15000;
+            QueuePost(Heartbeat, "heartbeat");
+        }
+        var enabled = saved.Duty && Client.IsLoggedIn;
         var finder = enabled ? ContentsFinder.Instance() : null;
         var state = finder == null ? ContentsFinderQueueState.None : finder->QueueInfo.QueueState;
         var answered = state is ContentsFinderQueueState.Accepted or ContentsFinderQueueState.InContent;
@@ -174,7 +168,7 @@ public sealed class Plugin : IDalamudPlugin
             popFallbackUntil = 0;
         else if (popped)
             popFallbackUntil = now + 5000;
-        if (popped && saved.Direct)
+        if (popped)
             Log.Information($"Duty pop: enabled={saved.Duty}, loggedIn={Client.IsLoggedIn}, queue={state}, confirmed={ready}");
         ready |= now < popFallbackUntil;
         if (!ready || !ReferenceEquals(saved, activeSettings))
@@ -189,7 +183,7 @@ public sealed class Plugin : IDalamudPlugin
         UpdateSonar(now);
         if (dutyLight is null || now < renewAt) return;
         renewAt = now + 4000;
-        QueuePost(dutyLight, "duty_ready", true);
+        QueuePost(dutyLight, "duty_ready");
     }
 
     private Settings? activeSettings;
@@ -197,7 +191,7 @@ public sealed class Plugin : IDalamudPlugin
     private void StopDuty()
     {
         if (dutyLight is not null)
-            QueuePost(new Uri(dutyLight, "turn_off?transition=0"), "duty_end", true);
+            QueuePost(new Uri(dutyLight, "turn_off?transition=0"), "duty_end");
         dutyLight = null;
         activeSettings = null;
         renewAt = 0;
@@ -215,7 +209,6 @@ public sealed class Plugin : IDalamudPlugin
         var marker = text.IndexOf("> was just killed", StringComparison.Ordinal);
         var dead = marker >= 0 || text.EndsWith(" was just killed", StringComparison.Ordinal);
         if (marker >= 0) text = text[..(marker + 1)];
-        if (saved.Direct)
         {
             // Sonar puts the rank and name before the map link, then instance and
             // <world> after the coordinates. A hunt may move before it dies.
@@ -236,12 +229,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             else if (!dead)
                 timedUntil = now + Math.Clamp(saved.Seconds, 1, 60) * 1000L;
-            return;
         }
-        if (dead || (text == lastRelay && now - lastTime < 10000)) return;
-        lastRelay = text;
-        lastTime = now;
-        Send("sonar_relay");
     }
 
     private static bool SameLight(Uri? a, Uri? b) =>
@@ -257,14 +245,14 @@ public sealed class Plugin : IDalamudPlugin
     private void StopSonar()
     {
         if (sonarLight is not null)
-            QueuePost(new Uri(sonarLight, "turn_off?transition=0"), "sonar_end", true);
+            QueuePost(new Uri(sonarLight, "turn_off?transition=0"), "sonar_end");
         sonarLight = null;
         sonarRenewAt = 0;
     }
 
     private void UpdateSonar(long now)
     {
-        if (!saved.Direct || !saved.Sonar || !Client.IsLoggedIn || (hunts.Count == 0 && now >= timedUntil))
+        if (!saved.Sonar || !Client.IsLoggedIn || (hunts.Count == 0 && now >= timedUntil))
         {
             ClearSonar();
             return;
@@ -275,51 +263,53 @@ public sealed class Plugin : IDalamudPlugin
         sonarLight = target;
         if (target is null || now < sonarRenewAt) return;
         sonarRenewAt = now + 4000;
-        QueuePost(target, "sonar_relay", true);
+        QueuePost(target, "sonar_relay");
     }
 
     private void Send(string kind, Settings? preview = null, bool sonar = false)
     {
         var config = preview ?? saved;
-        var url = config.Direct ? config.Flash(sonar || kind == "sonar_relay") : endpoint;
-        if (config.Direct && (SameLight(url, dutyLight) || SameLight(url, sonarLight)))
+        var url = config.Flash(sonar);
+        if (SameLight(url, dutyLight) || SameLight(url, sonarLight))
         {
             status = "This light is active. Test after the alert ends.";
             return;
         }
         if (url is null)
         {
-            status = config.Direct ? "Check private IPv4 address and light name." : "Configure webhook.txt and reload.";
+            status = "Check private IPv4 address and light name.";
             if (kind == "test") { Log.Warning(status); Open(); }
             return;
         }
         status = "Sending...";
-        QueuePost(url, kind, config.Direct);
+        QueuePost(config.Direct ? url : new Uri(url, "test"), kind);
     }
 
     // Preserve command order even when a response arrives after the ready check ends.
-    private void QueuePost(Uri url, string kind, bool direct)
+    private void QueuePost(Uri url, string kind)
     {
-        delivery = DeliverAfter(delivery, url, kind, direct);
+        delivery = DeliverAfter(delivery, url, kind);
     }
 
-    private async Task DeliverAfter(Task previous, Uri url, string kind, bool direct)
+    private async Task DeliverAfter(Task previous, Uri url, string kind)
     {
         await previous.ConfigureAwait(false);
-        await PostAsync(url, kind, direct).ConfigureAwait(false);
-    }
-
-    private async Task PostAsync(Uri url, string kind, bool direct)
-    {
         try
         {
-            using var response = direct
-                ? await http.PostAsync(url, null).ConfigureAwait(false)
-                : await http.PostAsJsonAsync(url, new { version = 1, type = kind }).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            if (url.IsLoopback)
+            {
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GamePager", "bridge.key");
+                var token = (await File.ReadAllTextAsync(path).ConfigureAwait(false)).Trim();
+                request.Headers.Authorization = new("Bearer", token);
+            }
+            using var response = await http.SendAsync(request).ConfigureAwait(false);
+            if (kind == "heartbeat" && response.IsSuccessStatusCode) return;
             status = $"{kind}: HTTP {(int)response.StatusCode}";
             Log.Information("Pager {Kind}: HTTP {Status}", kind, (int)response.StatusCode);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ObjectDisposedException
+            or IOException or UnauthorizedAccessException or FormatException)
         {
             // Exception messages can contain the secret URL.
             status = $"{kind}: delivery failed.";

@@ -30,6 +30,8 @@ public sealed class Settings : IPluginConfiguration
 
     internal Uri? Flash(bool sonar, int? seconds = null)
     {
+        if (!Direct)
+            return new Uri($"http://127.0.0.1:43172/v1/{(sonar ? "sonar" : "duty")}/turn_on");
         var name = sonar && !string.IsNullOrWhiteSpace(SonarLightName) ? SonarLightName : LightName;
         if (string.IsNullOrWhiteSpace(name) || name.Trim() is "." or ".." ||
             name.Contains('/') || !IPAddress.TryParse(Address.Trim(), out var ip) ||
