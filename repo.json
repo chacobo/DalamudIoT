@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.0.0",
+    "AssemblyVersion": "0.6.4.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.0/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.0/DalamudIoT.zip",
-    "LastUpdate": 1797990236,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.4/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.4/DalamudIoT.zip",
+    "LastUpdate": 1798059511,
     "DownloadCount": 0,
-    "Changelog": "Adds GamePager mode for Duty and Sonar. Direct ESPHome remains available. Breaking change: webhook.txt is no longer read. Move your URL to GamePager before upgrading."
+    "Changelog": "Adds Lifestream travel to the Sonar popup. Travel home immediately disbands your party if you lead, or leaves it as a member, before /li. The popup remains for 10 seconds after the last hunt dies. Optional closest-aetheryte teleport triggers on the first ready check after arrival. In-game verification pending."
   }
 ]
