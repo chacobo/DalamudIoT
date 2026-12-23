@@ -3,8 +3,8 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.5.1.0",
-    "Description": "Configure your device with /pager. Test with /pagertest. Also supports legacy webhooks.",
+    "AssemblyVersion": "0.6.0.0",
+    "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
     "DalamudApiLevel": 15,
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.5.1/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.5.1/DalamudIoT.zip",
-    "LastUpdate": 1797940694,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.0/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.0/DalamudIoT.zip",
+    "LastUpdate": 1797990236,
     "DownloadCount": 0,
-    "Changelog": "Fix Sonar deaths remaining active when travel links or other text follow the kill report."
+    "Changelog": "Adds GamePager mode for Duty and Sonar. Direct ESPHome remains available. Breaking change: webhook.txt is no longer read. Move your URL to GamePager before upgrading."
   }
 ]
