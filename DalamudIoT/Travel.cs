@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.IoC;
 using Dalamud.Plugin.Services;
@@ -37,12 +38,11 @@ public sealed partial class Plugin
     {
         ResetTravel();
         if (!Ready) { travelMessage = "Player busy. Try again when ready."; return; }
-        if (!(saved.TeleportAfterTravel && OnWorld(target)) && !Commands.ProcessCommand($"/li {target.World}"))
+        if (!OnWorld(target) && !Commands.ProcessCommand($"/li {target.World}"))
         {
             travelMessage = MissingLi;
             return;
         }
-        if (!saved.TeleportAfterTravel) return;
         pendingHunt = target;
         deadline = now + 300_000;
     }
@@ -81,7 +81,39 @@ public sealed partial class Plugin
     private void SendHome()
     {
         waitingForParty = false;
-        if (!Commands.ProcessCommand("/li")) travelMessage = MissingLi;
+        var current = Player.CurrentWorld.RowId;
+        var home = Player.HomeWorld.RowId;
+        if (current == 0 || home == 0)
+        {
+            travelMessage = "World unavailable. Try again.";
+            return;
+        }
+        if (current != home)
+        {
+            if (!Commands.ProcessCommand("/li")) travelMessage = MissingLi;
+            return;
+        }
+
+        // Lifestream exposes teleport via IPC, but its gateway setting is internal.
+        // Resolve it at click time so changes and plugin reloads take effect immediately.
+        travelMessage = "Lifestream gateway unavailable. Check Lifestream and attunement.";
+        try
+        {
+            if (!Commands.Commands.TryGetValue("/li", out var li)) return;
+            var plugin = li.Handler.Target?.GetType();
+            if (plugin?.FullName != "Lifestream.Lifestream") return;
+            var config = plugin.GetProperty("C", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+            var gateway = config?.GetType().GetField("WorldChangeAetheryte")?.GetValue(config);
+            if (gateway is not Enum city) return;
+            var id = Convert.ToUInt32(city);
+            if (id is not (2 or 8 or 9)) return;
+            if (Api.GetIpcSubscriber<uint, byte, bool>("Lifestream.Teleport").InvokeFunc(id, 0))
+                travelMessage = $"Gateway teleport requested: {city}.";
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("Lifestream gateway unavailable ({Error})", ex.GetType().Name);
+        }
     }
 
     private void UpdateTravel(long now)
@@ -100,7 +132,7 @@ public sealed partial class Plugin
             return;
         }
         if (pendingHunt is not { } target) return;
-        if (!saved.TeleportAfterTravel || !hunts.Contains(target) || target.Dead)
+        if (!hunts.Contains(target) || target.Dead)
         {
             pendingHunt = null;
             travelMessage = "Follow-up teleport canceled.";

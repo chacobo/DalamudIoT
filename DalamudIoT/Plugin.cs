@@ -118,7 +118,6 @@ public sealed partial class Plugin : IDalamudPlugin
             ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
             ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
             ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
-            ImGui.Checkbox("Teleport to closest aetheryte after hunt travel (costs gil)", ref draft.TeleportAfterTravel);
             if (ImGui.Button("Save"))
             {
                 if (draft.Direct && (draft.Flash(false) is null || draft.Flash(true) is null))
@@ -144,7 +143,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if (waitingForParty)
         {
-            ImGui.TextUnformatted("Waiting for party to clear before /li...");
+            ImGui.TextUnformatted("Waiting for party to clear before returning home...");
             return;
         }
         if (hunts.Count > 0 && now >= nextHealthCheck)
@@ -168,7 +167,7 @@ public sealed partial class Plugin : IDalamudPlugin
         }
         else if (now < homeUntil && sonarLight is null)
             ImGui.TextUnformatted($"Closing in {(homeUntil - now + 999) / 1000}s");
-        if (ImGui.Button("Travel home")) StartHome(now);
+        if (ImGui.Button("Leave / Travel home")) StartHome(now);
         if (travelMessage.Length > 0) ImGui.TextUnformatted(travelMessage);
     }
 

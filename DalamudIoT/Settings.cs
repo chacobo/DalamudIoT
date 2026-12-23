@@ -15,7 +15,6 @@ public sealed class Settings : IPluginConfiguration
     public string SonarLightName = "";
     public bool Duty = true;
     public bool Sonar = true;
-    public bool TeleportAfterTravel;
     public Vector3 DutyColor = Vector3.UnitY;
     public Vector3 SonarColor = new(0, 0.5f, 1);
     public int Brightness = 10;
