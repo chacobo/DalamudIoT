@@ -202,8 +202,8 @@ public sealed partial class Plugin : IDalamudPlugin
         }
         if (pendingHunt is { } pending)
         {
-            ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : teleportAccepted ? "Teleporting to:" : "Waiting to teleport:")} {pending.Name} <{pending.World}>");
-            if (ImGui.Button(teleportAccepted ? "Cancel Party Finder search" : "Cancel follow-up teleport")) ResetTravel();
+            ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : "Waiting to teleport:")} {pending.Name} <{pending.World}>");
+            if (ImGui.Button("Cancel follow-up teleport")) { ResetTeleport(); travelMessage = "Teleport canceled."; }
         }
         else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
         else if (!huntPartyOpen && now < homeUntil && sonarLight is null)
@@ -248,7 +248,6 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         var now = Environment.TickCount64;
         ObserveHuntJoin(now);
-        if (teleportAccepted && ChangingArea) sawTransition = true;
         var popped = Interlocked.Exchange(ref popPending, 0) != 0;
         if (!popped && now < nextCheck)
         {

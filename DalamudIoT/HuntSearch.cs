@@ -126,7 +126,7 @@ public sealed partial class Plugin
             case SearchStep.Open:
                 step = SearchStep.Refresh;
                 if (!agent->IsAgentActive()) agent->Show();
-                Log.Information("Sonar requested Party Finder after hunt teleport.");
+                Log.Information("Sonar requested Party Finder on the hunt world.");
                 travelMessage = "Searching Party Finder for The Hunt...";
                 goto case SearchStep.Refresh;
             case SearchStep.Refresh:

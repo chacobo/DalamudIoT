@@ -22,12 +22,13 @@ internal sealed class Hunt(string name, string world, string instance)
 
     // Sonar chat carries found/death only. Read its optional tracker without retaining
     // plugin references across reloads. Chat remains authoritative for light lifetime.
-    internal static void ReadHealth(List<Hunt> reports, object? handler) => ReadTracker(reports, handler, null);
+    internal static void ReadHealth(List<Hunt> reports, object? handler) => ReadTracker(reports, handler, null, out _);
 
-    internal static bool Teleport(Hunt hunt, object? handler) => ReadTracker([hunt], handler, hunt);
+    internal static bool Teleport(Hunt hunt, object? handler, out string result) => ReadTracker([hunt], handler, hunt, out result);
 
-    private static bool ReadTracker(List<Hunt> reports, object? handler, Hunt? destination)
+    private static bool ReadTracker(List<Hunt> reports, object? handler, Hunt? destination, out string result)
     {
+        result = "Sonar commands unavailable";
         foreach (var hunt in reports)
         {
             hunt.started = null;
@@ -36,6 +37,7 @@ internal sealed class Hunt(string name, string world, string instance)
         if (handler?.GetType().FullName != "SonarPlugin.SonarCommands") return false;
         try
         {
+            result = "Sonar tracker unavailable";
             var client = handler.GetType().GetProperty("Client", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(handler);
             if (client is null) return false;
             var assembly = client.GetType().Assembly;
@@ -46,6 +48,7 @@ internal sealed class Hunt(string name, string world, string instance)
             var relayProperty = stateType.GetProperty("Relay");
             var tracker = Read(Read(client, "Trackers"), "Hunts");
             if (getWorld is null || Read(Read(tracker, "Data"), "States") is not IEnumerable states) return false;
+            result = "no matching hunt in Sonar tracker";
             foreach (var entry in states)
             {
                 var state = Read(entry, "Value");
@@ -67,21 +70,25 @@ internal sealed class Hunt(string name, string world, string instance)
                 {
                     match.started = hp < max;
                     match.dead = hp == 0;
-                    if (match == destination && hp > 0 && relay is not null)
-                    {
-                        // Use Sonar's single-argument overload only after verifying the world.
-                        // The two-argument overload can redirect to a city on mismatch.
-                        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                        var window = handler.GetType().GetProperty("MainWindow", flags)?.GetValue(handler);
-                        var manager = window?.GetType().GetProperty("Aetherytes", flags)?.GetValue(window);
-                        var teleport = manager?.GetType().GetMethod("TeleportToClosest", [relay.GetType()]);
-                        return teleport?.Invoke(manager, [relay]) is true;
-                    }
                 }
+                if (match != destination) continue;
+                if (match.dead) { result = "hunt dead"; return false; }
+                if (relay == null) { result = "hunt position unavailable"; return false; }
+                // Sonar needs a position, not an HP reading. Only use the single-argument
+                // overload after verifying the world; the other can redirect to a city.
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var window = handler.GetType().GetProperty("MainWindow", flags)?.GetValue(handler);
+                var manager = window?.GetType().GetProperty("Aetherytes", flags)?.GetValue(window);
+                var teleport = manager?.GetType().GetMethod("TeleportToClosest", [relay.GetType()]);
+                if (teleport == null) { result = "Sonar teleport method unavailable"; return false; }
+                var accepted = teleport.Invoke(manager, [relay]) is true;
+                result = accepted ? "accepted" : "Sonar rejected request or no attuned aetheryte";
+                return accepted;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            result = $"Sonar lookup failed ({ex.GetBaseException().GetType().Name})";
             // An incompatible or unloading Sonar must never block the popup or /li.
         }
         return false;

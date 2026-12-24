@@ -3,6 +3,7 @@ using System.Reflection;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.IoC;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace DalamudIoT;
@@ -15,8 +16,7 @@ public sealed partial class Plugin
 
     private Hunt? pendingHunt;
     private bool waitingForParty;
-    private bool worldTrip, teleportAccepted, sawTransition;
-    private uint originTerritory;
+    private bool worldTrip, arrived;
     private int teleportAttempts;
     private long retryTeleportAt;
     private long deadline;
@@ -26,13 +26,19 @@ public sealed partial class Plugin
     private void ResetTravel()
     {
         ResetSearch();
+        ResetTeleport();
+        travelMessage = "";
+    }
+
+    private void ResetTeleport()
+    {
+        joinOnArrival = false;
         pendingHunt = null;
         waitingForParty = false;
-        worldTrip = teleportAccepted = sawTransition = false;
+        worldTrip = arrived = false;
         teleportAttempts = 0;
         retryTeleportAt = 0;
         deadline = 0;
-        travelMessage = "";
     }
 
     private bool ChangingArea => Conditions[ConditionFlag.BetweenAreas] || Conditions[ConditionFlag.BetweenAreas51];
@@ -159,6 +165,13 @@ public sealed partial class Plugin
         catch (Exception) { return false; } // Older builds can lack this IPC.
     }
 
+    private static unsafe bool CanTeleport()
+    {
+        var actions = ActionManager.Instance();
+        // Same availability check as Lifestream's TeleportService (Teleport = action 5).
+        return actions != null && actions->AnimationLock <= 0 && actions->GetActionStatus(ActionType.Action, 5) == 0;
+    }
+
     private void UpdateTravel(long now)
     {
         if (pendingHunt is { } selected && (!hunts.Contains(selected) || selected.Dead))
@@ -169,8 +182,8 @@ public sealed partial class Plugin
         if (!waitingForParty && pendingHunt is null) return;
         if (now >= deadline)
         {
-            Log.Information(teleportAccepted ? "Hunt teleport transition not confirmed; skipping Party Finder." : "Travel follow-up timed out.");
-            ResetTravel();
+            Log.Information($"Travel follow-up timed out. Arrived={arrived}, teleport attempts={teleportAttempts}.");
+            ResetTeleport();
             travelMessage = "Travel follow-up timed out.";
             homeUntil = Math.Max(homeUntil, now + 5000);
             return;
@@ -182,52 +195,50 @@ public sealed partial class Plugin
             return;
         }
         if (pendingHunt is not { } target) return;
-        if (teleportAccepted)
+        if (!Ready || Client.TerritoryType == 0) return;
+        if (!OnWorld(target))
         {
-            // An accepted cast is not an arrival. Never send another teleport or
-            // open a party dialog while the game is still resolving the first one.
-            if (!joinOnArrival || !saved.AutoJoinHunt || InParty) { ResetTravel(); return; }
-            if (ChangingArea) { sawTransition = true; return; }
-            if (!Ready || Client.TerritoryType == 0) return;
-            if (!OnWorld(target)) { ResetTravel(); return; }
-            if (!sawTransition && Client.TerritoryType == originTerritory) return;
-            ResetTravel();
-            searchTarget = target;
-            searchUntil = now + 45_000;
-            searchWorld = Player.CurrentWorld.RowId;
-            Log.Information("Hunt teleport transition completed; starting Party Finder.");
+            if (arrived) ResetTravel();
             return;
         }
-        if (now < retryTeleportAt || !Ready || !OnWorld(target) || Client.TerritoryType == 0) return;
-        if (worldTrip && LifestreamBusy()) return;
+        if (!arrived)
+        {
+            arrived = true;
+            deadline = now + 15_000;
+            // UpdateSearch runs after UpdateTravel. Arm it once, independently
+            // of teleport availability, and never restart it during retries.
+            if (joinOnArrival && saved.AutoJoinHunt && !InParty)
+            {
+                searchTarget = target;
+                searchUntil = now + 45_000;
+                searchWorld = Player.CurrentWorld.RowId;
+            }
+        }
+        if (now < retryTeleportAt) return;
+        if (!CanTeleport() || (worldTrip && LifestreamBusy()))
+        {
+            if (retryTeleportAt == 0) Log.Information("Waiting for Teleport availability or Lifestream completion.");
+            retryTeleportAt = now + 100;
+            return;
+        }
         Commands.Commands.TryGetValue("/sonar", out var sonar);
-        originTerritory = Client.TerritoryType;
         teleportAttempts++;
-        var accepted = Hunt.Teleport(target, sonar?.Handler.Target);
-        Log.Information($"Hunt teleport attempt {teleportAttempts}: accepted={accepted}.");
+        var accepted = Hunt.Teleport(target, sonar?.Handler.Target, out var result);
+        Log.Information($"Hunt teleport attempt {teleportAttempts}: {result}.");
         if (target.Dead) { CancelEndedHunt(); return; }
         if (!accepted)
         {
-            if (sonar != null && teleportAttempts < 5)
+            if (teleportAttempts < 5)
             {
                 retryTeleportAt = now + 500;
                 travelMessage = "Teleport unavailable. Retrying...";
                 return;
             }
-            ResetTravel();
+            ResetTeleport();
             travelMessage = "Teleport unavailable. Check Sonar and attunement.";
             return;
         }
-        if (joinOnArrival && saved.AutoJoinHunt && !InParty)
-        {
-            teleportAccepted = true;
-            deadline = now + 45_000;
-            travelMessage = "Teleport requested. Waiting for area change before joining.";
-        }
-        else
-        {
-            ResetTravel();
-            travelMessage = "Teleport requested.";
-        }
+        ResetTeleport();
+        travelMessage = "Teleport requested.";
     }
 }
