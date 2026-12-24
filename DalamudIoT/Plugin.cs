@@ -36,6 +36,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private long nextHeartbeat;
     private Settings saved;
     private Settings draft;
+    private bool invalidDevice;
     private bool visible;
     private volatile string status = "";
     private long nextCheck, renewAt;
@@ -61,6 +62,7 @@ public sealed partial class Plugin : IDalamudPlugin
             saved.UseCorners();
         }
         draft = saved.Copy();
+        ValidateDevice();
         RestoreHunts();
         Api.UiBuilder.Draw += Draw;
         Api.UiBuilder.OpenConfigUi += Open;
@@ -101,50 +103,64 @@ public sealed partial class Plugin : IDalamudPlugin
         try
         {
             if (!expanded) return;
-            ImGui.Checkbox("Direct ESPHome connection", ref draft.Direct);
+            var changed = ImGui.Checkbox("Direct ESPHome connection", ref draft.Direct);
             if (draft.Direct)
             {
-                ImGui.InputText("Device IPv4", ref draft.Address, 15);
-                if (ImGui.Button("Use 4x4 corners")) draft.UseCorners();
-                ImGui.InputText("Duty light", ref draft.LightName, 100);
-                ImGui.InputText("Sonar light", ref draft.SonarLightName, 100);
+                changed |= ImGui.InputText("Device IPv4", ref draft.Address, 15);
+                if (ImGui.Button("Use 4x4 corners"))
+                {
+                    draft.UseCorners();
+                    changed = true;
+                }
+                changed |= ImGui.InputText("Duty light", ref draft.LightName, 100);
+                changed |= ImGui.InputText("Sonar light", ref draft.SonarLightName, 100);
                 ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
                 ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
-                ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
+                changed |= ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
                 ImGui.TextUnformatted("Turn off Sonar light keeps the hunt list open. X clears it.");
                 ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
-                ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
-                ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
+                changed |= ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
+                changed |= ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
             }
             else ImGui.TextUnformatted("GamePager mode: run GamePager on this PC.");
-            ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
-            ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
-            ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
-            ImGui.Checkbox("Auto-travel when a new hunt is the only hunt", ref draft.AutoTravel);
+            changed |= ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
+            changed |= ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
+            changed |= ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
+            changed |= ImGui.Checkbox("Auto-travel when a new hunt is the only hunt", ref draft.AutoTravel);
             if (draft.AutoTravel) ImGui.TextUnformatted("Solo only. Hunts reported while grouped are skipped. Teleports can cost gil.");
-            ImGui.Checkbox("Auto-join The Hunt after Lifestream travel to a mark", ref draft.AutoJoinHunt);
-            ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
-            if (ImGui.Button("Save"))
-            {
-                if (draft.Direct && (draft.Flash(false) is null || draft.Flash(true) is null))
-                    status = "Check private IPv4 address and light name.";
-                else
-                {
-                    if (saved.Sonar && !draft.Sonar) ClearSonar();
-                    if (!draft.ShowHuntParty) ResetHuntParty();
-                    if (!draft.AutoJoinHunt) ResetSearch();
-                    saved = draft.Copy();
-                    Api.SavePluginConfig(saved);
-                    status = "Saved.";
-                }
-            }
+            changed |= ImGui.Checkbox("Auto-join The Hunt after Lifestream travel to a mark", ref draft.AutoJoinHunt);
+            changed |= ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
+            if (changed) SaveChanges();
+            if (invalidDevice)
+                ImGui.TextUnformatted("Check private IPv4 address and light names for direct alerts.");
+            if (ImGui.Button("Test duty")) Send("test");
             ImGui.SameLine();
-            if (ImGui.Button("Test duty")) Send("test", draft);
-            ImGui.SameLine();
-            if (ImGui.Button("Test Sonar")) Send("test", draft, true);
+            if (ImGui.Button("Test Sonar")) Send("test", sonar: true);
             ImGui.TextUnformatted(status);
         }
         finally { ImGui.End(); }
+    }
+
+    private void ValidateDevice() =>
+        invalidDevice = saved.Direct && (saved.Flash(false) is null || saved.Flash(true) is null);
+
+    private void SaveChanges()
+    {
+        var next = draft.Copy();
+        try { Api.SavePluginConfig(next); }
+        catch (Exception ex)
+        {
+            draft = saved.Copy();
+            status = "Couldn't save settings. Changes reverted.";
+            Log.Warning("Settings save failed ({Error})", ex.GetType().Name);
+            return;
+        }
+        if (saved.Sonar && !next.Sonar) ClearSonar();
+        if (!next.ShowHuntParty) ResetHuntParty();
+        if (!next.AutoJoinHunt) ResetSearch();
+        saved = next;
+        ValidateDevice();
+        status = "Saved automatically.";
     }
 
     private void DrawTravel(long now)
@@ -419,10 +435,9 @@ public sealed partial class Plugin : IDalamudPlugin
         QueuePost(target, "sonar_relay");
     }
 
-    private void Send(string kind, Settings? preview = null, bool sonar = false)
+    private void Send(string kind, bool sonar = false)
     {
-        var config = preview ?? saved;
-        var url = config.Flash(sonar);
+        var url = saved.Flash(sonar);
         if (SameLight(url, dutyLight) || SameLight(url, sonarLight))
         {
             status = "This light is active. Test after the alert ends.";
@@ -435,7 +450,7 @@ public sealed partial class Plugin : IDalamudPlugin
             return;
         }
         status = "Sending...";
-        QueuePost(config.Direct ? url : new Uri(url, "test"), kind);
+        QueuePost(saved.Direct ? url : new Uri(url, "test"), kind);
     }
 
     // Preserve command order even when a response arrives after the ready check ends.
