@@ -28,10 +28,11 @@ public sealed partial class Plugin
         travelMessage = "";
     }
 
-    private bool Ready => Player.IsLoaded && !Conditions[ConditionFlag.BetweenAreas] &&
-        !Conditions[ConditionFlag.BetweenAreas51] && !Conditions[ConditionFlag.InCombat] &&
-        !Conditions[ConditionFlag.Casting] && !Conditions[ConditionFlag.OccupiedInEvent] &&
+    private bool ChangingArea => Conditions[ConditionFlag.BetweenAreas] || Conditions[ConditionFlag.BetweenAreas51];
+    private bool ReadyForUi => Player.IsLoaded && !ChangingArea && !Conditions[ConditionFlag.InCombat] &&
+        !Conditions[ConditionFlag.OccupiedInEvent] &&
         !Conditions[ConditionFlag.BoundByDuty] && !Conditions[ConditionFlag.WatchingCutscene];
+    private bool Ready => ReadyForUi && !Conditions[ConditionFlag.Casting];
 
     private bool OnWorld(Hunt target) => Player.CurrentWorld.Value.Name.ToString() == target.World;
 
@@ -175,7 +176,7 @@ public sealed partial class Plugin
         {
             searchTarget = target;
             searchUntil = now + 45_000;
-            nextSearch = now + 2000;
+            searchWorld = Player.CurrentWorld.RowId;
         }
         joinOnArrival = false;
     }

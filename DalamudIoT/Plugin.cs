@@ -249,7 +249,11 @@ public sealed partial class Plugin : IDalamudPlugin
         var now = Environment.TickCount64;
         ObserveHuntJoin(now);
         var popped = Interlocked.Exchange(ref popPending, 0) != 0;
-        if (!popped && now < nextCheck) return;
+        if (!popped && now < nextCheck)
+        {
+            if (searchTarget != null && Client.IsLoggedIn) UpdateSearch(now);
+            return;
+        }
         nextCheck = now + 100;
         if (!saved.Direct && now >= nextHeartbeat && delivery.IsCompleted)
         {
