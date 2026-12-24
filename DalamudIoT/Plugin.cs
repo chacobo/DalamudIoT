@@ -121,7 +121,7 @@ public sealed partial class Plugin : IDalamudPlugin
             ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
             ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
             ImGui.Checkbox("Auto-travel when a new hunt is the only hunt", ref draft.AutoTravel);
-            if (draft.AutoTravel) ImGui.TextUnformatted("Immediately leaves or disbands your party. Teleports can cost gil.");
+            if (draft.AutoTravel) ImGui.TextUnformatted("Solo only. Hunts reported while grouped are skipped. Teleports can cost gil.");
             ImGui.Checkbox("Auto-join The Hunt after Lifestream travel to a mark", ref draft.AutoJoinHunt);
             ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
             if (ImGui.Button("Save"))
@@ -334,7 +334,7 @@ public sealed partial class Plugin : IDalamudPlugin
                     homeUntil = nextHealthCheck = 0;
                     if (saved.AutoTravel && Client.IsLoggedIn && hunts.Count == 1 && !main && (!minion || first) &&
                         !waitingForParty && pendingHunt == null && searchTarget == null)
-                        StartTravel(hunts[0], now);
+                        StartTravel(hunts[0], now, soloOnly: true);
                 }
             }
             else if (!dead)

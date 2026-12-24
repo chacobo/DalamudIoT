@@ -35,14 +35,16 @@ public sealed partial class Plugin
 
     private bool OnWorld(Hunt target) => Player.CurrentWorld.Value.Name.ToString() == target.World;
 
-    private void StartTravel(Hunt target, long now)
+    private void StartTravel(Hunt target, long now, bool soloOnly = false)
     {
         if (!hunts.Contains(target) || target.Dead) { travelMessage = "Hunt no longer active."; return; }
-        BeginTravel(target, now);
+        BeginTravel(target, now, soloOnly);
     }
 
-    private void BeginTravel(Hunt? target, long now)
+    private void BeginTravel(Hunt? target, long now, bool soloOnly = false)
     {
+        var grouped = InParty;
+        if (soloOnly && (grouped || Party.IsAlliance || InfoProxyCrossRealm.IsAllianceRaid())) return;
         ResetTravel();
         if (!Ready) { travelMessage = "Player busy. Try again when ready."; return; }
         if ((target is null || !OnWorld(target)) && !Commands.Commands.ContainsKey("/li"))
@@ -50,7 +52,7 @@ public sealed partial class Plugin
             travelMessage = MissingLi;
             return;
         }
-        if (InParty)
+        if (grouped)
         {
             if (LeaveParty(now)) pendingHunt = target;
             return;
