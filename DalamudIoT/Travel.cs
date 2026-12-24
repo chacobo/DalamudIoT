@@ -36,12 +36,29 @@ public sealed partial class Plugin
 
     private void StartTravel(Hunt target, long now)
     {
+        if (!hunts.Contains(target) || target.Dead) { travelMessage = "Hunt no longer active."; return; }
+        BeginTravel(target, now);
+    }
+
+    private void BeginTravel(Hunt? target, long now)
+    {
         ResetTravel();
         if (!Ready) { travelMessage = "Player busy. Try again when ready."; return; }
-        if (!OnWorld(target) && !Commands.ProcessCommand($"/li {target.World}"))
+        if ((target is null || !OnWorld(target)) && !Commands.Commands.ContainsKey("/li"))
         {
             travelMessage = MissingLi;
             return;
+        }
+        if (InParty)
+        {
+            if (LeaveParty(now)) pendingHunt = target;
+            return;
+        }
+        if (target is null) { SendHome(); return; }
+        if (!OnWorld(target))
+        {
+            if (!Commands.ProcessCommand($"/li {target.World}")) { travelMessage = MissingLi; return; }
+            Log.Information($"Sonar world travel requested for hunt row {hunts.IndexOf(target) + 1}.");
         }
         pendingHunt = target;
         deadline = now + 300_000;
@@ -49,33 +66,33 @@ public sealed partial class Plugin
 
     private static bool InParty => Party.Length > 1 || InfoProxyCrossRealm.IsLocalPlayerInParty();
 
-    private unsafe void StartHome(long now)
+    private void StartHome(long now) => BeginTravel(null, now);
+
+    private unsafe bool LeaveParty(long now)
     {
-        ResetTravel();
-        if (!Ready) { travelMessage = "Player busy. Try again when ready."; return; }
-        if (!Commands.Commands.ContainsKey("/li")) { travelMessage = MissingLi; return; }
-        if (!InParty) { SendHome(); return; }
         if (Party.IsAlliance || InfoProxyCrossRealm.IsAllianceRaid())
         {
-            travelMessage = "Leave the alliance manually before traveling home.";
-            return;
+            travelMessage = "Leave the alliance manually before traveling.";
+            return false;
         }
         bool leader;
         if (InfoProxyCrossRealm.IsCrossRealmParty()) leader = InfoProxyCrossRealm.IsLocalPlayerPartyLeader();
         else
         {
             var id = Party.PartyLeaderIndex < Party.Length ? Party[(int)Party.PartyLeaderIndex]?.ContentId : null;
-            if (id is null or 0) { travelMessage = "Party leader unavailable. Try again."; return; }
+            if (id is null or 0) { travelMessage = "Party leader unavailable. Try again."; return false; }
             leader = id == Player.ContentId;
         }
         var proxy = InfoProxyPartyMember.Instance();
         if (proxy == null || !(leader ? proxy->DisbandParty() : proxy->LeaveParty()))
         {
-            travelMessage = "Party action failed. Home travel stopped.";
-            return;
+            travelMessage = "Party action failed. Travel stopped.";
+            return false;
         }
         waitingForParty = true;
+        Log.Information(leader ? "Sonar travel: requested party disband." : "Sonar travel: requested party exit.");
         deadline = now + 10_000;
+        return true;
     }
 
     private void SendHome()
@@ -116,8 +133,20 @@ public sealed partial class Plugin
         }
     }
 
+    private void CancelEndedHunt()
+    {
+        ResetTravel();
+        travelMessage = "Travel canceled: selected hunt is no longer active.";
+        Log.Information("Sonar travel canceled: selected hunt ended.");
+    }
+
     private void UpdateTravel(long now)
     {
+        if (pendingHunt is { } selected && (!hunts.Contains(selected) || selected.Dead))
+        {
+            CancelEndedHunt();
+            return;
+        }
         if (!waitingForParty && pendingHunt is null) return;
         if (now >= deadline)
         {
@@ -128,16 +157,11 @@ public sealed partial class Plugin
         }
         if (waitingForParty)
         {
-            if (Ready && !InParty) SendHome();
+            if (!Ready || InParty) return;
+            BeginTravel(pendingHunt, now);
             return;
         }
         if (pendingHunt is not { } target) return;
-        if (!hunts.Contains(target) || target.Dead)
-        {
-            pendingHunt = null;
-            travelMessage = "Follow-up teleport canceled.";
-            return;
-        }
         if (!Ready || !OnWorld(target)) return;
         pendingHunt = null;
         Commands.Commands.TryGetValue("/sonar", out var sonar);

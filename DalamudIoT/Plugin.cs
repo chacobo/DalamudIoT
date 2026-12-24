@@ -46,6 +46,8 @@ public sealed partial class Plugin : IDalamudPlugin
     private long homeUntil, nextHealthCheck;
     private long timedUntil, sonarRenewAt;
     private Uri? sonarLight;
+    private bool sonarMuted;
+    private const string HuntCache = "DalamudIoT.Sonar.Reload.v1";
     private Task delivery = Task.CompletedTask;
 
     public Plugin()
@@ -58,6 +60,7 @@ public sealed partial class Plugin : IDalamudPlugin
             saved.UseCorners();
         }
         draft = saved.Copy();
+        RestoreHunts();
         Api.UiBuilder.Draw += Draw;
         Api.UiBuilder.OpenConfigUi += Open;
         Api.UiBuilder.OpenMainUi += Open;
@@ -76,7 +79,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private void Draw()
     {
         var now = Environment.TickCount64;
-        if (sonarLight is not null || hunts.Count > 0 || now < homeUntil || waitingForParty)
+        if (sonarLight is not null || hunts.Count > 0 || now < timedUntil || now < homeUntil || waitingForParty)
         {
             var open = true;
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
@@ -85,10 +88,7 @@ public sealed partial class Plugin : IDalamudPlugin
             {
                 if (show)
                 {
-                    ImGui.TextUnformatted($"Active hunt reports: {hunts.Count}");
-                    if (hunts.Count > 0 || now < homeUntil || waitingForParty)
-                        DrawTravel(now);
-                    if (ImGui.Button(sonarLight is null ? "Dismiss" : "Turn off Sonar light")) open = false;
+                    DrawTravel(now);
                 }
             }
             finally { ImGui.End(); }
@@ -109,7 +109,7 @@ public sealed partial class Plugin : IDalamudPlugin
                 ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
                 ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
                 ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
-                ImGui.TextUnformatted("Hunts stay lit until reported dead or dismissed.");
+                ImGui.TextUnformatted("Turn off Sonar light keeps the hunt list open. X clears it.");
                 ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
                 ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
                 ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
@@ -141,33 +141,73 @@ public sealed partial class Plugin : IDalamudPlugin
 
     private void DrawTravel(long now)
     {
-        if (waitingForParty)
-        {
-            ImGui.TextUnformatted("Waiting for party to clear before returning home...");
-            return;
-        }
         if (hunts.Count > 0 && now >= nextHealthCheck)
         {
             nextHealthCheck = now + 500;
             Commands.Commands.TryGetValue("/sonar", out var sonar);
             Hunt.ReadHealth(hunts, sonar?.Handler.Target);
         }
-        var target = Hunt.Destination(hunts);
-        if (pendingHunt is not null)
+        var oldest = Hunt.Destination(hunts);
+        if (hunts.Count > 0 && ImGui.BeginTable("##Hunts", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
         {
-            ImGui.TextUnformatted($"Waiting to teleport: {pendingHunt.Name} <{pendingHunt.World}>");
-            if (ImGui.Button("Cancel follow-up teleport")) pendingHunt = null;
+            try
+            {
+                ImGui.TableSetupColumn("Hunt (oldest first)");
+                ImGui.TableSetupColumn("World / instance");
+                ImGui.TableSetupColumn("Status");
+                ImGui.TableSetupColumn("Destination");
+                ImGui.TableHeadersRow();
+                foreach (var hunt in hunts)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(hunt.Name);
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{hunt.World} {hunt.Instance}");
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted(hunt.Status);
+                    ImGui.TableNextColumn();
+                    if (hunt.Dead || hunt.World.Length == 0) ImGui.TextUnformatted("Unavailable");
+                    else if (waitingForParty || pendingHunt != null)
+                        ImGui.TextUnformatted(hunt == pendingHunt ? "Selected" : "-");
+                    else if (ImGui.Button($"Travel##{hunt.Name}|{hunt.Instance}|{hunt.World}")) StartTravel(hunt, now);
+                    if (hunt == oldest) { ImGui.SameLine(); ImGui.TextUnformatted("Oldest"); }
+                }
+            }
+            finally { ImGui.EndTable(); }
         }
-        else if (target is not null)
+        if (pendingHunt is { } pending)
         {
-            ImGui.TextUnformatted($"{target.Name} {target.Instance} <{target.World}> ({target.Status})");
-            // A changed destination between mouse-down and release cancels the click.
-            if (ImGui.Button($"Travel##{target.Name}|{target.Instance}|{target.World}"))
-                StartTravel(target, now);
+            ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : "Waiting to teleport:")} {pending.Name} <{pending.World}>");
+            if (ImGui.Button("Cancel follow-up teleport")) ResetTravel();
         }
+        else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
         else if (now < homeUntil && sonarLight is null)
             ImGui.TextUnformatted($"Closing in {(homeUntil - now + 999) / 1000}s");
-        if (ImGui.Button("Leave / Travel home")) StartHome(now);
+        else if (hunts.Count == 0 && now < timedUntil) ImGui.TextUnformatted("Sonar map alert");
+        if (!waitingForParty && pendingHunt == null && (hunts.Count > 0 || now < homeUntil))
+            ImGui.TextUnformatted("Travel leaves your party or disbands it if you lead.");
+        if (ImGui.BeginTable("##SonarActions", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
+        {
+            try
+            {
+                ImGui.TableSetupColumn("Home", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Leave / Travel home").X + 24);
+                ImGui.TableSetupColumn("Light", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Turn off Sonar light").X + 24);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                if (pendingHunt == null && !waitingForParty && (hunts.Count > 0 || now < homeUntil))
+                {
+                    if (ImGui.Button("Leave / Travel home")) StartHome(now);
+                }
+                else ImGui.TextUnformatted("Sonar");
+                ImGui.TableNextColumn();
+                if (sonarMuted || (hunts.Count == 0 && now >= timedUntil)) ImGui.TextUnformatted("Light off");
+                else if (ImGui.Button("Turn off Sonar light"))
+                {
+                    sonarMuted = true;
+                    StopSonar();
+                    Log.Information($"Sonar light muted; retained {hunts.Count} hunts.");
+                }
+            }
+            finally { ImGui.EndTable(); }
+        }
         if (travelMessage.Length > 0) ImGui.TextUnformatted(travelMessage);
     }
 
@@ -262,26 +302,56 @@ public sealed partial class Plugin : IDalamudPlugin
                 var index = hunts.FindIndex(h => h.Name == name && h.World == world && h.Instance == instance);
                 if (dead && index >= 0)
                 {
+                    if (hunts[index] == pendingHunt) CancelEndedHunt();
                     hunts.RemoveAt(index);
+                    Log.Information($"Sonar death matched; remaining={hunts.Count}");
                     if (hunts.Count == 0) homeUntil = now + 10_000;
                 }
                 else if (!dead && index < 0)
                 {
                     hunts.Add(new Hunt(name, world, instance));
+                    sonarMuted = false;
+                    Log.Information($"Sonar new hunt; active={hunts.Count}");
                     homeUntil = nextHealthCheck = 0;
                 }
             }
             else if (!dead)
+            {
+                sonarMuted = false;
                 timedUntil = now + Math.Clamp(saved.Seconds, 1, 60) * 1000L;
+            }
         }
     }
 
     private static bool SameLight(Uri? a, Uri? b) =>
         a is not null && b is not null && a.GetLeftPart(UriPartial.Path) == b.GetLeftPart(UriPartial.Path);
 
+    // Keep only plain runtime types across a short plugin reload. Never retain
+    // the previous plugin assembly, a pending party action or a travel command.
+    private void SaveHunts()
+    {
+        if (!Client.IsLoggedIn || !Player.IsLoaded || Player.ContentId == 0 || hunts.Count == 0) return;
+        var rows = hunts.Select(h => (h.Name, h.World, h.Instance)).ToArray();
+        AppDomain.CurrentDomain.SetData(HuntCache, (Environment.TickCount64, Player.ContentId, sonarMuted, rows));
+    }
+
+    private void RestoreHunts()
+    {
+        var data = AppDomain.CurrentDomain.GetData(HuntCache);
+        AppDomain.CurrentDomain.SetData(HuntCache, null);
+        if (data is not ValueTuple<long, ulong, bool, (string Name, string World, string Instance)[]> snapshot ||
+            !saved.Sonar || !Client.IsLoggedIn || !Player.IsLoaded || snapshot.Item2 != Player.ContentId ||
+            Environment.TickCount64 - snapshot.Item1 > 60_000) return;
+        foreach (var row in snapshot.Item4)
+            if (row.World.Length > 0 && row.World.All(char.IsLetterOrDigit)) hunts.Add(new Hunt(row.Name, row.World, row.Instance));
+        sonarMuted = snapshot.Item3;
+        Log.Information($"Sonar restored {hunts.Count} reports after plugin reload.");
+    }
+
     private void ClearSonar()
     {
         hunts.Clear();
+        sonarMuted = false;
         timedUntil = homeUntil = 0;
         ResetTravel();
         StopSonar();
@@ -309,6 +379,7 @@ public sealed partial class Plugin : IDalamudPlugin
             if (now >= homeUntil && !waitingForParty) ResetTravel();
             return;
         }
+        if (sonarMuted) return;
         var target = saved.Flash(true, 8);
         if (SameLight(target, dutyLight)) target = null;
         if (target != sonarLight) StopSonar();
@@ -380,6 +451,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Commands.RemoveHandler("/pager");
         Commands.RemoveHandler("/pagertest");
         StopDuty();
+        SaveHunts();
         ClearSonar();
         _ = delivery.ContinueWith(_ => http.Dispose(), TaskScheduler.Default);
     }

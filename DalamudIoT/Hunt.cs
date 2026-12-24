@@ -15,19 +15,10 @@ internal sealed class Hunt(string name, string world, string instance)
     private bool? started;
     private bool dead;
     internal bool Dead => dead;
-    internal string Status => started switch { true => "started", false => "full HP", null => "HP unknown" };
+    internal string Status => dead ? "dead" : started switch { true => "started", false => "full HP", null => "HP unknown" };
 
-    internal static Hunt? Destination(List<Hunt> reports)
-    {
-        Hunt? first = null;
-        foreach (var hunt in reports)
-        {
-            if (hunt.dead || hunt.World.Length == 0) continue;
-            if (first is not null || hunt.started != true) return hunt;
-            first = hunt;
-        }
-        return first;
-    }
+    internal static Hunt? Destination(List<Hunt> reports) =>
+        reports.Find(h => !h.dead && h.World.Length != 0);
 
     // Sonar chat carries found/death only. Read its optional tracker without retaining
     // plugin references across reloads. Chat remains authoritative for light lifetime.
