@@ -79,7 +79,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private void Draw()
     {
         var now = Environment.TickCount64;
-        if (sonarLight is not null || hunts.Count > 0 || now < timedUntil || now < homeUntil || waitingForParty)
+        if (huntPartyOpen || sonarLight is not null || hunts.Count > 0 || now < timedUntil || now < homeUntil || waitingForParty)
         {
             var open = true;
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
@@ -92,7 +92,7 @@ public sealed partial class Plugin : IDalamudPlugin
                 }
             }
             finally { ImGui.End(); }
-            if (!open) ClearSonar();
+            if (!open) { ResetHuntParty(); ClearSonar(); }
         }
         if (!visible) return;
         var expanded = ImGui.Begin("DalamudIoT", ref visible, ImGuiWindowFlags.AlwaysAutoResize);
@@ -118,13 +118,15 @@ public sealed partial class Plugin : IDalamudPlugin
             ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
             ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
             ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
+            ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
             if (ImGui.Button("Save"))
             {
                 if (draft.Direct && (draft.Flash(false) is null || draft.Flash(true) is null))
                     status = "Check private IPv4 address and light name.";
                 else
                 {
-                    if (!draft.Sonar) ClearSonar();
+                    if (saved.Sonar && !draft.Sonar) ClearSonar();
+                    if (!draft.ShowHuntParty) ResetHuntParty();
                     saved = draft.Copy();
                     Api.SavePluginConfig(saved);
                     status = "Saved.";
@@ -141,6 +143,8 @@ public sealed partial class Plugin : IDalamudPlugin
 
     private void DrawTravel(long now)
     {
+        if (huntPartyOpen) ImGui.TextUnformatted("Party Finder: The Hunt");
+        var canGoHome = huntPartyOpen || hunts.Count > 0 || now < homeUntil;
         if (hunts.Count > 0 && now >= nextHealthCheck)
         {
             nextHealthCheck = now + 500;
@@ -179,10 +183,10 @@ public sealed partial class Plugin : IDalamudPlugin
             if (ImGui.Button("Cancel follow-up teleport")) ResetTravel();
         }
         else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
-        else if (now < homeUntil && sonarLight is null)
+        else if (!huntPartyOpen && now < homeUntil && sonarLight is null)
             ImGui.TextUnformatted($"Closing in {(homeUntil - now + 999) / 1000}s");
         else if (hunts.Count == 0 && now < timedUntil) ImGui.TextUnformatted("Sonar map alert");
-        if (!waitingForParty && pendingHunt == null && (hunts.Count > 0 || now < homeUntil))
+        if (!waitingForParty && pendingHunt == null && canGoHome)
             ImGui.TextUnformatted("Travel leaves your party or disbands it if you lead.");
         if (ImGui.BeginTable("##SonarActions", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
         {
@@ -192,7 +196,7 @@ public sealed partial class Plugin : IDalamudPlugin
                 ImGui.TableSetupColumn("Light", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Turn off Sonar light").X + 24);
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                if (pendingHunt == null && !waitingForParty && (hunts.Count > 0 || now < homeUntil))
+                if (pendingHunt == null && !waitingForParty && canGoHome)
                 {
                     if (ImGui.Button("Leave / Travel home")) StartHome(now);
                 }
@@ -220,6 +224,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private unsafe void OnUpdate(IFramework framework)
     {
         var now = Environment.TickCount64;
+        ObserveHuntJoin(now);
         var popped = Interlocked.Exchange(ref popPending, 0) != 0;
         if (!popped && now < nextCheck) return;
         nextCheck = now + 100;
@@ -367,16 +372,18 @@ public sealed partial class Plugin : IDalamudPlugin
 
     private void UpdateSonar(long now)
     {
-        if (!saved.Sonar || !Client.IsLoggedIn)
+        if (!Client.IsLoggedIn)
         {
+            ResetHuntParty();
             ClearSonar();
             return;
         }
+        if (saved.ShowHuntParty) UpdateHuntParty(now);
         UpdateTravel(now);
         if (hunts.Count == 0 && now >= timedUntil)
         {
             StopSonar();
-            if (now >= homeUntil && !waitingForParty) ResetTravel();
+            if (!huntPartyOpen && now >= homeUntil && !waitingForParty) ResetTravel();
             return;
         }
         if (sonarMuted) return;
