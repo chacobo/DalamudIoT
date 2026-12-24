@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.8.0",
+    "AssemblyVersion": "0.6.9.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.8/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.8/DalamudIoT.zip",
-    "LastUpdate": 1798142509,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.9/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.9/DalamudIoT.zip",
+    "LastUpdate": 1798143620,
     "DownloadCount": 0,
-    "Changelog": "Two new /pager options, both off by default: auto-travel for a new sole hunt (first SS minion only until the main SS dies), and auto-join The Hunt after cross-world Lifestream travel to a mark. Home excluded. Travel immediately leaves or disbands your party and can cost gil. In-game verification pending."
+    "Changelog": "Automatic hunt travel is now solo only. Hunts reported while grouped remain available for manual travel. Leaving the group later never triggers a queued trip. Manual Travel still immediately leaves or disbands your party. In-game verification pending."
   }
 ]
