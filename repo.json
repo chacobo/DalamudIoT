@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.13.0",
+    "AssemblyVersion": "0.6.14.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.13/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.13/DalamudIoT.zip",
-    "LastUpdate": 1798148693,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.14/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.14/DalamudIoT.zip",
+    "LastUpdate": 1798151503,
     "DownloadCount": 0,
-    "Changelog": "Hunt travel waits for Lifestream to finish and retries rejected teleport requests. Party Finder opens as soon as the teleport area transition completes. An accepted teleport is never repeated. Added travel diagnostics. In-game verification pending."
+    "Changelog": "Party Finder starts immediately on hunt world arrival. Teleport checks game readiness, works with unknown HP and retries rejected requests independently, even after joining. Added teleport failure diagnostics. In-game verification pending."
   }
 ]
