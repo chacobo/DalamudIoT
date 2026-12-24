@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.6.0",
+    "AssemblyVersion": "0.6.7.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.6/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.6/DalamudIoT.zip",
-    "LastUpdate": 1798093401,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.7/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.7/DalamudIoT.zip",
+    "LastUpdate": 1798094490,
     "DownloadCount": 0,
-    "Changelog": "Every Travel button now leaves your party or disbands it if you lead, without confirmation, including same-world hunts. Choose a destination from the oldest-first hunt list. Turning off the Sonar light keeps the popup and pending travel active. Short reloads preserve reports starting with this version. Teleports can spend gil. In-game verification pending."
+    "Changelog": "Optional in /pager, off by default: show Sonar controls after joining The Hunt via Party Finder. Joining alone triggers no light or travel. Travel buttons still leave or disband your party immediately. Requires a visible join confirmation and matching party leader. In-game verification pending."
   }
 ]
