@@ -43,6 +43,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private long popFallbackUntil;
     private Uri? dutyLight;
     private readonly List<Hunt> hunts = new();
+    private readonly HashSet<(string World, string Instance, uint Zone)> ssCycles = new();
     private long homeUntil, nextHealthCheck;
     private long timedUntil, sonarRenewAt;
     private Uri? sonarLight;
@@ -70,6 +71,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Framework.Update += OnUpdate;
         Client.CfPop += OnDuty;
         Chat.ChatMessage += OnChat;
+        Finder.ReceiveListing += OnListing;
         Commands.AddHandler("/pagertest", new CommandInfo((_, _) => Send("test"))
             { HelpMessage = "Send a test alert. See Dalamud log for delivery status." });
     }
@@ -118,6 +120,9 @@ public sealed partial class Plugin : IDalamudPlugin
             ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
             ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
             ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
+            ImGui.Checkbox("Auto-travel when a new hunt is the only hunt", ref draft.AutoTravel);
+            if (draft.AutoTravel) ImGui.TextUnformatted("Immediately leaves or disbands your party. Teleports can cost gil.");
+            ImGui.Checkbox("Auto-join The Hunt after Lifestream travel to a mark", ref draft.AutoJoinHunt);
             ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
             if (ImGui.Button("Save"))
             {
@@ -127,6 +132,7 @@ public sealed partial class Plugin : IDalamudPlugin
                 {
                     if (saved.Sonar && !draft.Sonar) ClearSonar();
                     if (!draft.ShowHuntParty) ResetHuntParty();
+                    if (!draft.AutoJoinHunt) ResetSearch();
                     saved = draft.Copy();
                     Api.SavePluginConfig(saved);
                     status = "Saved.";
@@ -144,6 +150,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private void DrawTravel(long now)
     {
         if (huntPartyOpen) ImGui.TextUnformatted("Party Finder: The Hunt");
+        if (searchTarget != null && ImGui.Button("Cancel Party Finder search")) ResetSearch();
         var canGoHome = huntPartyOpen || hunts.Count > 0 || now < homeUntil;
         if (hunts.Count > 0 && now >= nextHealthCheck)
         {
@@ -283,7 +290,7 @@ public sealed partial class Plugin : IDalamudPlugin
         if (!saved.Sonar || chat.Sender.TextValue != "Sonar")
             return;
         var message = chat.OriginalMessage.ToDalamudString();
-        if (!message.Payloads.Any(p => p is MapLinkPayload)) return;
+        if (message.Payloads.OfType<MapLinkPayload>().FirstOrDefault() is not { } map) return;
         var text = message.TextValue.TrimEnd();
         var now = Environment.TickCount64;
         // Travel plugins can append links after Sonar's death marker.
@@ -304,10 +311,17 @@ public sealed partial class Plugin : IDalamudPlugin
                 var instance = (token.Length == 1 && token[0] is >= (char)SeIconChar.Instance1 and <= (char)SeIconChar.Instance9)
                     || (token.StartsWith('i') && uint.TryParse(token[1..], out _)) ? token : "";
                 var world = new string(text[(start + 1)..end].Where(char.IsLetterOrDigit).ToArray());
+                if (world.Length == 0) return;
+                var main = name.StartsWith("Rank SS:", StringComparison.Ordinal);
+                var minion = name.StartsWith("Rank SSMinion:", StringComparison.Ordinal);
+                var cycle = (world, instance, map.TerritoryType.RowId);
+                // Minion deaths can empty the list well before the boss appears.
+                if (main && dead) ssCycles.Remove(cycle);
+                var first = !dead && (main || minion) && ssCycles.Add(cycle);
                 var index = hunts.FindIndex(h => h.Name == name && h.World == world && h.Instance == instance);
                 if (dead && index >= 0)
                 {
-                    if (hunts[index] == pendingHunt) CancelEndedHunt();
+                    if (hunts[index] == pendingHunt || hunts[index] == searchTarget) CancelEndedHunt();
                     hunts.RemoveAt(index);
                     Log.Information($"Sonar death matched; remaining={hunts.Count}");
                     if (hunts.Count == 0) homeUntil = now + 10_000;
@@ -318,6 +332,9 @@ public sealed partial class Plugin : IDalamudPlugin
                     sonarMuted = false;
                     Log.Information($"Sonar new hunt; active={hunts.Count}");
                     homeUntil = nextHealthCheck = 0;
+                    if (saved.AutoTravel && Client.IsLoggedIn && hunts.Count == 1 && !main && (!minion || first) &&
+                        !waitingForParty && pendingHunt == null && searchTarget == null)
+                        StartTravel(hunts[0], now);
                 }
             }
             else if (!dead)
@@ -335,7 +352,8 @@ public sealed partial class Plugin : IDalamudPlugin
     // the previous plugin assembly, a pending party action or a travel command.
     private void SaveHunts()
     {
-        if (!Client.IsLoggedIn || !Player.IsLoaded || Player.ContentId == 0 || hunts.Count == 0) return;
+        if (!Client.IsLoggedIn || !Player.IsLoaded || Player.ContentId == 0) return;
+        AppDomain.CurrentDomain.SetData(HuntCache + ".ss", ssCycles.ToArray());
         var rows = hunts.Select(h => (h.Name, h.World, h.Instance)).ToArray();
         AppDomain.CurrentDomain.SetData(HuntCache, (Environment.TickCount64, Player.ContentId, sonarMuted, rows));
     }
@@ -343,10 +361,13 @@ public sealed partial class Plugin : IDalamudPlugin
     private void RestoreHunts()
     {
         var data = AppDomain.CurrentDomain.GetData(HuntCache);
+        var cycles = AppDomain.CurrentDomain.GetData(HuntCache + ".ss");
+        AppDomain.CurrentDomain.SetData(HuntCache + ".ss", null);
         AppDomain.CurrentDomain.SetData(HuntCache, null);
         if (data is not ValueTuple<long, ulong, bool, (string Name, string World, string Instance)[]> snapshot ||
             !saved.Sonar || !Client.IsLoggedIn || !Player.IsLoaded || snapshot.Item2 != Player.ContentId ||
             Environment.TickCount64 - snapshot.Item1 > 60_000) return;
+        if (cycles is (string, string, uint)[] active) ssCycles.UnionWith(active);
         foreach (var row in snapshot.Item4)
             if (row.World.Length > 0 && row.World.All(char.IsLetterOrDigit)) hunts.Add(new Hunt(row.Name, row.World, row.Instance));
         sonarMuted = snapshot.Item3;
@@ -374,12 +395,14 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if (!Client.IsLoggedIn)
         {
+            ssCycles.Clear();
             ResetHuntParty();
             ClearSonar();
             return;
         }
         if (saved.ShowHuntParty) UpdateHuntParty(now);
         UpdateTravel(now);
+        if (searchTarget != null) UpdateSearch(now);
         if (hunts.Count == 0 && now >= timedUntil)
         {
             StopSonar();
@@ -452,6 +475,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Framework.Update -= OnUpdate;
         Client.CfPop -= OnDuty;
         Chat.ChatMessage -= OnChat;
+        Finder.ReceiveListing -= OnListing;
         Api.UiBuilder.Draw -= Draw;
         Api.UiBuilder.OpenConfigUi -= Open;
         Api.UiBuilder.OpenMainUi -= Open;

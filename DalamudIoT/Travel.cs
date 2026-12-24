@@ -21,6 +21,7 @@ public sealed partial class Plugin
 
     private void ResetTravel()
     {
+        ResetSearch();
         pendingHunt = null;
         waitingForParty = false;
         deadline = 0;
@@ -58,6 +59,7 @@ public sealed partial class Plugin
         if (!OnWorld(target))
         {
             if (!Commands.ProcessCommand($"/li {target.World}")) { travelMessage = MissingLi; return; }
+            joinOnArrival = saved.AutoJoinHunt;
             Log.Information($"Sonar world travel requested for hunt row {hunts.IndexOf(target) + 1}.");
         }
         pendingHunt = target;
@@ -167,5 +169,12 @@ public sealed partial class Plugin
         Commands.Commands.TryGetValue("/sonar", out var sonar);
         travelMessage = Hunt.Teleport(target, sonar?.Handler.Target)
             ? "Teleport requested." : "Teleport unavailable. Check Sonar and attunement.";
+        if (joinOnArrival && saved.AutoJoinHunt && !target.Dead && !InParty)
+        {
+            searchTarget = target;
+            searchUntil = now + 45_000;
+            nextSearch = now + 2000;
+        }
+        joinOnArrival = false;
     }
 }
