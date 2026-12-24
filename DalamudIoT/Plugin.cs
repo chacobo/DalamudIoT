@@ -344,13 +344,23 @@ public sealed partial class Plugin : IDalamudPlugin
                 }
                 else if (!dead && index < 0)
                 {
-                    hunts.Add(new Hunt(name, world, instance));
+                    var added = new Hunt(name, world, instance);
+                    hunts.Add(added);
                     sonarMuted = false;
-                    Log.Information($"Sonar new hunt; active={hunts.Count}");
                     homeUntil = nextHealthCheck = 0;
-                    if (saved.AutoTravel && Client.IsLoggedIn && hunts.Count == 1 && !main && (!minion || first) &&
+                    // A zero-HP row can remain visible until Sonar sends its death report.
+                    // Refresh before deciding, even if the popup hasn't drawn yet.
+                    if (saved.AutoTravel && Client.IsLoggedIn)
+                    {
+                        Commands.Commands.TryGetValue("/sonar", out var sonar);
+                        Hunt.ReadHealth(hunts, sonar?.Handler.Target);
+                        nextHealthCheck = now + 500;
+                    }
+                    var active = hunts.Count(h => !h.Dead);
+                    Log.Information($"Sonar new hunt; active={active}, tracked={hunts.Count}");
+                    if (saved.AutoTravel && Client.IsLoggedIn && active == 1 && !added.Dead && !main && (!minion || first) &&
                         !waitingForParty && pendingHunt == null && searchTarget == null)
-                        StartTravel(hunts[0], now, soloOnly: true);
+                        StartTravel(added, now, soloOnly: true);
                 }
             }
             else if (!dead)
