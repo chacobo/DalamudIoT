@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.7.0",
+    "AssemblyVersion": "0.6.8.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.7/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.7/DalamudIoT.zip",
-    "LastUpdate": 1798094490,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.8/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.8/DalamudIoT.zip",
+    "LastUpdate": 1798142509,
     "DownloadCount": 0,
-    "Changelog": "Optional in /pager, off by default: show Sonar controls after joining The Hunt via Party Finder. Joining alone triggers no light or travel. Travel buttons still leave or disband your party immediately. Requires a visible join confirmation and matching party leader. In-game verification pending."
+    "Changelog": "Two new /pager options, both off by default: auto-travel for a new sole hunt (first SS minion only until the main SS dies), and auto-join The Hunt after cross-world Lifestream travel to a mark. Home excluded. Travel immediately leaves or disbands your party and can cost gil. In-game verification pending."
   }
 ]
