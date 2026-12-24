@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.10.0",
+    "AssemblyVersion": "0.6.11.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.10/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.10/DalamudIoT.zip",
-    "LastUpdate": 1798145575,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.11/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.11/DalamudIoT.zip",
+    "LastUpdate": 1798146173,
     "DownloadCount": 0,
-    "Changelog": "All /pager settings apply and save immediately. Removed the Save button. Incomplete ESPHome settings show a warning without blocking other changes. Existing preferences are retained."
+    "Changelog": "Auto-travel now checks HP when a new hunt arrives. Zero-HP rows no longer block travel while awaiting death reports. Unknown HP counts as active. Solo-only and SS protections are unchanged."
   }
 ]
