@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.9.0",
+    "AssemblyVersion": "0.6.10.0",
     "Description": "Use GamePager or direct ESPHome with /pager. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.9/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.9/DalamudIoT.zip",
-    "LastUpdate": 1798143620,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.10/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.10/DalamudIoT.zip",
+    "LastUpdate": 1798145575,
     "DownloadCount": 0,
-    "Changelog": "Automatic hunt travel is now solo only. Hunts reported while grouped remain available for manual travel. Leaving the group later never triggers a queued trip. Manual Travel still immediately leaves or disbands your party. In-game verification pending."
+    "Changelog": "All /pager settings apply and save immediately. Removed the Save button. Incomplete ESPHome settings show a warning without blocking other changes. Existing preferences are retained."
   }
 ]
