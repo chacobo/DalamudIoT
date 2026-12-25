@@ -1,11 +1,11 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.6.14</Version>
+    <Version>0.6.15</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Author>chacobo</Author>
     <Name>DalamudIoT</Name>
     <RepoUrl>https://github.com/chacobo/DalamudIoT</RepoUrl>
     <Punchline>Flash ESPHome lights directly for Duty Finder and Sonar alerts.</Punchline>
-    <Description>Use GamePager or direct ESPHome with /pager. Test with /pagertest.</Description>
+    <Description>Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.</Description>
   </PropertyGroup>
 </Project>

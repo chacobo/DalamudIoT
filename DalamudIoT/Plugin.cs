@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
@@ -38,6 +39,8 @@ public sealed partial class Plugin : IDalamudPlugin
     private Settings draft;
     private bool invalidDevice;
     private bool visible;
+    private bool? popupOverride;
+    private readonly List<string> registeredCommands = new();
     private volatile string status = "";
     private long nextCheck, renewAt;
     private int popPending;
@@ -61,29 +64,58 @@ public sealed partial class Plugin : IDalamudPlugin
             saved = new Settings();
             saved.UseCorners();
         }
+        if (saved.Version < 2)
+        {
+            // The original AutoTravel checkbox enabled both legs of the trip.
+            saved.AutoLocation = saved.AutoTravel;
+            saved.Version = 2;
+        }
         draft = saved.Copy();
         ValidateDevice();
         RestoreHunts();
         Api.UiBuilder.Draw += Draw;
         Api.UiBuilder.OpenConfigUi += Open;
-        Api.UiBuilder.OpenMainUi += Open;
-        Commands.AddHandler("/pager", new CommandInfo((_, _) => visible = !visible)
+        Api.UiBuilder.OpenMainUi += OpenPopup;
+        Register("/iot", new CommandInfo((_, _) => popupOverride = !PopupVisible(Environment.TickCount64))
+            { HelpMessage = "Show or hide the hunt popup without clearing reports." });
+        Register("/iotconfig", new CommandInfo((_, _) => visible = !visible)
             { HelpMessage = "Toggle DalamudIoT settings." });
 
         Framework.Update += OnUpdate;
         Client.CfPop += OnDuty;
         Chat.ChatMessage += OnChat;
         Finder.ReceiveListing += OnListing;
-        Commands.AddHandler("/pagertest", new CommandInfo((_, _) => Send("test"))
+        Register("/pagertest", new CommandInfo((_, _) => Send("test"))
             { HelpMessage = "Send a test alert. See Dalamud log for delivery status." });
     }
 
+    private void Register(string command, CommandInfo info)
+    {
+        if (Commands.AddHandler(command, info)) registeredCommands.Add(command);
+        else Log.Warning("Could not register {Command}; it is already in use.", command);
+    }
+
     private void Open() => visible = true;
+    private void OpenPopup() => popupOverride = true;
+    private bool PopupVisible(long now) => popupOverride ?? (huntPartyOpen || sonarLight is not null ||
+        hunts.Count > 0 || now < timedUntil || now < homeUntil || waitingForParty);
+
+    private void RevealAlert()
+    {
+        if (popupOverride == false) popupOverride = null;
+    }
 
     private void Draw()
     {
         var now = Environment.TickCount64;
-        if (huntPartyOpen || sonarLight is not null || hunts.Count > 0 || now < timedUntil || now < homeUntil || waitingForParty)
+        // Hiding the popup must not suspend death detection for pending travel.
+        if (hunts.Count > 0 && now >= nextHealthCheck)
+        {
+            nextHealthCheck = now + 500;
+            Commands.Commands.TryGetValue("/sonar", out var sonar);
+            Hunt.ReadHealth(hunts, sonar?.Handler.Target);
+        }
+        if (PopupVisible(now))
         {
             var open = true;
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
@@ -92,53 +124,102 @@ public sealed partial class Plugin : IDalamudPlugin
             {
                 if (show)
                 {
-                    DrawTravel(now);
+                    DrawColumns(now, false);
                 }
             }
             finally { ImGui.End(); }
-            if (!open) { ResetHuntParty(); ClearSonar(); }
+            if (!open) { popupOverride = null; ResetHuntParty(); ClearSonar(); }
         }
         if (!visible) return;
         var expanded = ImGui.Begin("DalamudIoT", ref visible, ImGuiWindowFlags.AlwaysAutoResize);
         try
         {
-            if (!expanded) return;
-            var changed = ImGui.Checkbox("Direct ESPHome connection", ref draft.Direct);
-            if (draft.Direct)
-            {
-                changed |= ImGui.InputText("Device IPv4", ref draft.Address, 15);
-                if (ImGui.Button("Use 4x4 corners"))
-                {
-                    draft.UseCorners();
-                    changed = true;
-                }
-                changed |= ImGui.InputText("Duty light", ref draft.LightName, 100);
-                changed |= ImGui.InputText("Sonar light", ref draft.SonarLightName, 100);
-                ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
-                ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
-                changed |= ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
-                ImGui.TextUnformatted("Turn off Sonar light keeps the hunt list open. X clears it.");
-                ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
-                changed |= ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
-                changed |= ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
-            }
-            else ImGui.TextUnformatted("GamePager mode: run GamePager on this PC.");
-            changed |= ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
-            changed |= ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
-            changed |= ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
-            changed |= ImGui.Checkbox("Auto-travel when a new hunt is the only hunt", ref draft.AutoTravel);
-            if (draft.AutoTravel) ImGui.TextUnformatted("Solo only. Hunts reported while grouped are skipped. Teleports can cost gil.");
-            changed |= ImGui.Checkbox("Auto-join The Hunt after Lifestream travel to a mark", ref draft.AutoJoinHunt);
-            changed |= ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
-            if (changed) SaveChanges();
-            if (invalidDevice)
-                ImGui.TextUnformatted("Check private IPv4 address and light names for direct alerts.");
-            if (ImGui.Button("Test duty")) Send("test");
-            ImGui.SameLine();
-            if (ImGui.Button("Test Sonar")) Send("test", sonar: true);
-            ImGui.TextUnformatted(status);
+            if (expanded) DrawColumns(now, true);
         }
         finally { ImGui.End(); }
+    }
+
+    private void DrawColumns(long now, bool config)
+    {
+        if (!ImGui.BeginTable("##IoTColumns", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV)) return;
+        try
+        {
+            ImGui.TableSetupColumn(config ? "Settings" : "Reports");
+            ImGui.TableSetupColumn("Automation", ImGuiTableColumnFlags.WidthFixed,
+                ImGui.CalcTextSize("Travel to hunt location").X + 2 * ImGui.GetFrameHeight());
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            if (config) DrawSettings();
+            else DrawTravel(now);
+            ImGui.TableNextColumn();
+            DrawAutomation();
+        }
+        finally { ImGui.EndTable(); }
+    }
+
+    private void DrawSettings()
+    {
+        var changed = ImGui.Checkbox("Direct ESPHome connection", ref draft.Direct);
+        if (draft.Direct)
+        {
+            changed |= ImGui.InputText("Device IPv4", ref draft.Address, 15);
+            if (ImGui.Button("Use 4x4 corners"))
+            {
+                draft.UseCorners();
+                changed = true;
+            }
+            changed |= ImGui.InputText("Duty light", ref draft.LightName, 100);
+            changed |= ImGui.InputText("Sonar light", ref draft.SonarLightName, 100);
+            ImGui.TextUnformatted("Leave Sonar light blank to share the duty light.");
+            ImGui.TextUnformatted("Trusted LAN only: HTTP, port 80");
+            changed |= ImGui.SliderInt("Brightness (%)", ref draft.Brightness, 1, 100);
+            ImGui.TextUnformatted("Turn off Sonar light keeps the hunt list open. X clears it.");
+            ImGui.TextUnformatted("Duty stays lit until accepted, withdrawn or expired.");
+            changed |= ImGui.ColorEdit3("Duty color", ref draft.DutyColor);
+            changed |= ImGui.ColorEdit3("Sonar color", ref draft.SonarColor);
+        }
+        else ImGui.TextUnformatted("GamePager mode: run GamePager on this PC.");
+        changed |= ImGui.SliderInt("FATE seconds (also direct tests)", ref draft.Seconds, 1, 60);
+        changed |= ImGui.Checkbox("Duty Finder alerts", ref draft.Duty);
+        changed |= ImGui.Checkbox("Sonar alerts", ref draft.Sonar);
+        changed |= ImGui.Checkbox("Show Sonar popup when joining The Hunt in Party Finder", ref draft.ShowHuntParty);
+        if (changed) SaveChanges();
+        if (invalidDevice)
+            ImGui.TextUnformatted("Check private IPv4 address and light names for direct alerts.");
+        if (ImGui.Button("Test duty")) Send("test");
+        ImGui.SameLine();
+        if (ImGui.Button("Test Sonar")) Send("test", sonar: true);
+        ImGui.TextUnformatted(status);
+    }
+
+    private void DrawAutomation()
+    {
+        ImGui.TextUnformatted("Hunt automation");
+        ImGui.TextDisabled(draft.Sonar ? "New Sonar hunt" : "Sonar alerts are off");
+        ImGui.TextDisabled("Solo start · One live hunt");
+        FlowArrow();
+        var changed = ImGui.Checkbox("Travel to world", ref draft.AutoTravel);
+        ImGui.TextDisabled("Lifestream world visit");
+        FlowArrow();
+        changed |= ImGui.Checkbox("Travel to hunt location", ref draft.AutoLocation);
+        ImGui.TextDisabled("Nearest aetheryte · Gil");
+        FlowArrow();
+        changed |= ImGui.Checkbox("Join hunt group", ref draft.AutoJoinHunt);
+        if (changed) SaveChanges();
+        ImGui.TextDisabled("After world travel only");
+    }
+
+    private static void FlowArrow()
+    {
+        var size = ImGui.GetFrameHeight();
+        var top = ImGui.GetCursorScreenPos() + new Vector2(size * .5f, 0);
+        var tip = top + new Vector2(0, size * .55f);
+        var draw = ImGui.GetWindowDrawList();
+        var color = ImGui.GetColorU32(ImGuiCol.TextDisabled);
+        draw.AddLine(top, tip, color, 1.5f);
+        draw.AddLine(tip, tip + new Vector2(-.18f, -.18f) * size, color, 1.5f);
+        draw.AddLine(tip, tip + new Vector2(.18f, -.18f) * size, color, 1.5f);
+        ImGui.Dummy(new Vector2(size, size * .55f));
     }
 
     private void ValidateDevice() =>
@@ -168,11 +249,12 @@ public sealed partial class Plugin : IDalamudPlugin
         if (huntPartyOpen) ImGui.TextUnformatted("Party Finder: The Hunt");
         if (searchTarget != null && ImGui.Button("Cancel Party Finder search")) ResetSearch();
         var canGoHome = huntPartyOpen || hunts.Count > 0 || now < homeUntil;
-        if (hunts.Count > 0 && now >= nextHealthCheck)
+        if (hunts.Count == 0 && !huntPartyOpen && now >= homeUntil && now >= timedUntil && !waitingForParty)
         {
-            nextHealthCheck = now + 500;
-            Commands.Commands.TryGetValue("/sonar", out var sonar);
-            Hunt.ReadHealth(hunts, sonar?.Handler.Target);
+            ImGui.TextUnformatted("No active hunts");
+            ImGui.TextDisabled("New Sonar reports will appear here.");
+            if (ImGui.Button("Settings")) Open();
+            return;
         }
         var oldest = Hunt.Destination(hunts);
         if (hunts.Count > 0 && ImGui.BeginTable("##Hunts", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
@@ -350,11 +432,13 @@ public sealed partial class Plugin : IDalamudPlugin
                 {
                     var added = new Hunt(name, world, instance);
                     hunts.Add(added);
+                    RevealAlert();
                     sonarMuted = false;
                     homeUntil = nextHealthCheck = 0;
                     // A zero-HP row can remain visible until Sonar sends its death report.
                     // Refresh before deciding, even if the popup hasn't drawn yet.
-                    if (saved.AutoTravel && Client.IsLoggedIn)
+                    var autoTravel = (saved.AutoTravel || saved.AutoLocation) && Client.IsLoggedIn;
+                    if (autoTravel)
                     {
                         Commands.Commands.TryGetValue("/sonar", out var sonar);
                         Hunt.ReadHealth(hunts, sonar?.Handler.Target);
@@ -362,13 +446,14 @@ public sealed partial class Plugin : IDalamudPlugin
                     }
                     var active = hunts.Count(h => !h.Dead);
                     Log.Information($"Sonar new hunt; active={active}, tracked={hunts.Count}");
-                    if (saved.AutoTravel && Client.IsLoggedIn && active == 1 && !added.Dead && !main && (!minion || first) &&
+                    if (autoTravel && active == 1 && !added.Dead && !main && (!minion || first) &&
                         !waitingForParty && pendingHunt == null && searchTarget == null)
                         StartTravel(added, now, soloOnly: true);
                 }
             }
             else if (!dead)
             {
+                RevealAlert();
                 sonarMuted = false;
                 timedUntil = now + Math.Clamp(saved.Seconds, 1, 60) * 1000L;
             }
@@ -507,9 +592,8 @@ public sealed partial class Plugin : IDalamudPlugin
         Finder.ReceiveListing -= OnListing;
         Api.UiBuilder.Draw -= Draw;
         Api.UiBuilder.OpenConfigUi -= Open;
-        Api.UiBuilder.OpenMainUi -= Open;
-        Commands.RemoveHandler("/pager");
-        Commands.RemoveHandler("/pagertest");
+        Api.UiBuilder.OpenMainUi -= OpenPopup;
+        foreach (var command in registeredCommands) Commands.RemoveHandler(command);
         StopDuty();
         SaveHunts();
         ClearSonar();

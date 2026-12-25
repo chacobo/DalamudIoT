@@ -17,6 +17,7 @@ public sealed class Settings : IPluginConfiguration
     public bool Sonar = true;
     public bool ShowHuntParty;
     public bool AutoTravel;
+    public bool AutoLocation;
     public bool AutoJoinHunt;
     public Vector3 DutyColor = Vector3.UnitY;
     public Vector3 SonarColor = new(0, 0.5f, 1);

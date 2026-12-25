@@ -16,7 +16,7 @@ public sealed partial class Plugin
 
     private Hunt? pendingHunt;
     private bool waitingForParty;
-    private bool worldTrip, arrived;
+    private bool worldTrip, arrived, automaticTrip;
     private int teleportAttempts;
     private long retryTeleportAt;
     private long deadline;
@@ -35,7 +35,7 @@ public sealed partial class Plugin
         joinOnArrival = false;
         pendingHunt = null;
         waitingForParty = false;
-        worldTrip = arrived = false;
+        worldTrip = arrived = automaticTrip = false;
         teleportAttempts = 0;
         retryTeleportAt = 0;
         deadline = 0;
@@ -72,6 +72,10 @@ public sealed partial class Plugin
             return;
         }
         if (target is null) { SendHome(); return; }
+        // Manual Travel explicitly requests the full trip. The two checkboxes
+        // control only trips started automatically by a new report.
+        if (soloOnly && !(OnWorld(target) ? saved.AutoLocation : saved.AutoTravel)) return;
+        automaticTrip = soloOnly;
         if (!OnWorld(target))
         {
             if (!Commands.ProcessCommand($"/li {target.World}")) { travelMessage = MissingLi; return; }
@@ -213,6 +217,12 @@ public sealed partial class Plugin
                 searchUntil = now + 45_000;
                 searchWorld = Player.CurrentWorld.RowId;
             }
+        }
+        if (automaticTrip && !saved.AutoLocation)
+        {
+            ResetTeleport();
+            travelMessage = "On hunt world. Location travel is off.";
+            return;
         }
         if (now < retryTeleportAt) return;
         if (!CanTeleport() || (worldTrip && LifestreamBusy()))

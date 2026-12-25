@@ -65,6 +65,7 @@ public sealed partial class Plugin
         }
         expectedLeader = 0;
         huntPartyOpen = true;
+        RevealAlert();
         Log.Information("Joined Hunt Party Finder group; showing Sonar controls.");
     }
 }
