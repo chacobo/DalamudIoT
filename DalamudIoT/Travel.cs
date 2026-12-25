@@ -19,6 +19,7 @@ public sealed partial class Plugin
     private bool worldTrip, arrived, automaticTrip;
     private int teleportAttempts;
     private long retryTeleportAt;
+    private const int AutoLocationDelayMs = 100;
     private long deadline;
     private string travelMessage = "";
     private const string MissingLi = "Lifestream /li unavailable. Check that it is enabled.";
@@ -84,6 +85,7 @@ public sealed partial class Plugin
             Log.Information($"Sonar world travel requested for hunt row {hunts.IndexOf(target) + 1}.");
         }
         pendingHunt = target;
+        if (automaticTrip && !worldTrip) retryTeleportAt = now + AutoLocationDelayMs;
         deadline = now + 300_000;
     }
 
@@ -209,6 +211,7 @@ public sealed partial class Plugin
         {
             arrived = true;
             deadline = now + 15_000;
+            if (automaticTrip && worldTrip) retryTeleportAt = now + AutoLocationDelayMs;
             // UpdateSearch runs after UpdateTravel. Arm it once, independently
             // of teleport availability, and never restart it during retries.
             if (joinOnArrival && saved.AutoJoinHunt && !InParty)

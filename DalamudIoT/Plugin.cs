@@ -119,9 +119,8 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             var open = true;
             var frame = ImGui.GetFrameHeight();
-            var minWidth = ImGui.CalcTextSize("Leave / Travel home").X + ImGui.CalcTextSize("Turn off Sonar light").X + 6 * frame;
             ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 14 * frame), ImGuiCond.FirstUseEver);
-            ImGui.SetNextWindowSizeConstraints(new Vector2(minWidth, 6 * frame), new Vector2(float.MaxValue));
+            ImGui.SetNextWindowSizeConstraints(new Vector2(ActionWidth, 6 * frame), new Vector2(float.MaxValue));
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
                 ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
             try
@@ -144,9 +143,11 @@ public sealed partial class Plugin : IDalamudPlugin
     }
 
     private static float AutomationWidth => ImGui.CalcTextSize("Travel to hunt location").X + 2 * ImGui.GetFrameHeight();
-    private static float FullHuntWidth => ImGui.CalcTextSize("Rank SS: Arch Aethereater").X +
-        ImGui.CalcTextSize("World / instance").X + ImGui.CalcTextSize("HP unknown").X +
-        ImGui.CalcTextSize("Travel   Oldest").X + 6 * ImGui.GetFrameHeight();
+    private static float ActionWidth => ImGui.CalcTextSize("Leave / Travel home").X +
+        ImGui.CalcTextSize("Turn off Sonar light").X + 6 * ImGui.GetFrameHeight();
+    private static float DestinationWidth => ImGui.CalcTextSize("Travel   Oldest").X + ImGui.GetFrameHeight();
+    private static float FullHuntWidth => Math.Max(ActionWidth, ImGui.CalcTextSize("Hunt").X +
+        ImGui.CalcTextSize("World / instance").X + DestinationWidth + 6 * ImGui.GetFrameHeight());
 
     private void DrawColumns(long now, bool config)
     {
@@ -274,32 +275,36 @@ public sealed partial class Plugin : IDalamudPlugin
             return;
         }
         var oldest = Hunt.Destination(hunts);
-        var compact = ImGui.GetContentRegionAvail().X < FullHuntWidth;
-        if (hunts.Count > 0 && ImGui.BeginTable(compact ? "##CompactHunts" : "##Hunts", compact ? 2 : 4,
-            ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
+        var available = ImGui.GetContentRegionAvail().X;
+        var compact = available < FullHuntWidth;
+        var nameWidth = ImGui.CalcTextSize("Hunt").X;
+        var worldWidth = ImGui.CalcTextSize("World / instance").X;
+        foreach (var hunt in hunts)
+        {
+            nameWidth = Math.Max(nameWidth, ImGui.CalcTextSize(hunt.DisplayName).X);
+            worldWidth = Math.Max(worldWidth, ImGui.CalcTextSize($"{hunt.World} {hunt.Instance}").X);
+        }
+        if (compact) nameWidth = Math.Max(nameWidth, worldWidth);
+        var room = available - DestinationWidth - (compact ? 0 : worldWidth) - 2 * ImGui.GetFrameHeight();
+        nameWidth = Math.Clamp(nameWidth, 1, Math.Max(1, room));
+        if (hunts.Count > 0 && ImGui.BeginTable(compact ? "##CompactHunts" : "##Hunts", compact ? 2 : 3,
+            ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
         {
             try
             {
-                ImGui.TableSetupColumn("Hunt (oldest first)", ImGuiTableColumnFlags.WidthStretch);
-                if (!compact)
-                {
-                    ImGui.TableSetupColumn("World / instance", ImGuiTableColumnFlags.WidthFixed);
-                    ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed);
-                }
-                ImGui.TableSetupColumn("Destination", ImGuiTableColumnFlags.WidthFixed,
-                    ImGui.CalcTextSize("Travel   Oldest").X + ImGui.GetFrameHeight());
+                ImGui.TableSetupColumn("Hunt", ImGuiTableColumnFlags.WidthFixed, nameWidth);
+                if (!compact) ImGui.TableSetupColumn("World / instance", ImGuiTableColumnFlags.WidthFixed, worldWidth);
+                ImGui.TableSetupColumn("Destination", ImGuiTableColumnFlags.WidthFixed, DestinationWidth);
                 ImGui.TableHeadersRow();
                 foreach (var hunt in hunts)
                 {
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
                     ImGui.PushTextWrapPos(0);
-                    ImGui.TextUnformatted(hunt.Name);
+                    ImGui.TextUnformatted(hunt.DisplayName);
                     ImGui.PopTextWrapPos();
                     if (!compact) ImGui.TableNextColumn();
                     ImGui.TextUnformatted($"{hunt.World} {hunt.Instance}");
-                    if (!compact) ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(hunt.Status);
                     ImGui.TableNextColumn();
                     if (hunt.Dead || hunt.World.Length == 0) ImGui.TextUnformatted("Unavailable");
                     else if (waitingForParty || pendingHunt != null)
@@ -313,7 +318,7 @@ public sealed partial class Plugin : IDalamudPlugin
         if (pendingHunt is { } pending)
         {
             ImGui.PushTextWrapPos(0);
-            ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : "Waiting to teleport:")} {pending.Name} <{pending.World}>");
+            ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : "Waiting to teleport:")} {pending.DisplayName} <{pending.World}>");
             ImGui.PopTextWrapPos();
             if (ImGui.Button("Cancel follow-up teleport")) { ResetTeleport(); travelMessage = "Teleport canceled."; }
         }
@@ -401,6 +406,7 @@ public sealed partial class Plugin : IDalamudPlugin
             }
         }
         UpdateSonar(now);
+        if (automaticTrip && retryTeleportAt > now) nextCheck = Math.Min(nextCheck, retryTeleportAt);
         if (dutyLight is null || now < renewAt) return;
         renewAt = now + 4000;
         QueuePost(dutyLight, "duty_ready");

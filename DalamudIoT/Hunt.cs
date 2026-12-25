@@ -10,6 +10,7 @@ namespace DalamudIoT;
 internal sealed class Hunt(string name, string world, string instance)
 {
     internal string Name { get; } = name;
+    internal string DisplayName { get; } = name.StartsWith("Rank ", StringComparison.Ordinal) ? name[5..] : name;
     internal string World { get; } = world;
     internal string Instance { get; } = instance;
     private bool? started;
