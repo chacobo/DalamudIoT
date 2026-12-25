@@ -264,6 +264,15 @@ public sealed partial class Plugin : IDalamudPlugin
 
     private void DrawTravel(long now)
     {
+        if (hunts.Count == 0 && now < homeUntil && !waitingForParty)
+        {
+            if (ImGui.Button("Leave / Travel home")) StartHome(now);
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"Available for {(homeUntil - now + 999) / 1000}s");
+            ImGui.TextWrapped("Travel leaves your party or disbands it if you lead.");
+            if (travelMessage.Length > 0) ImGui.TextUnformatted(travelMessage);
+            return;
+        }
         if (huntPartyOpen) ImGui.TextUnformatted("Party Finder: The Hunt");
         if (searchTarget != null && ImGui.Button("Cancel Party Finder search")) ResetSearch();
         var canGoHome = huntPartyOpen || hunts.Count > 0 || now < homeUntil;
@@ -323,8 +332,6 @@ public sealed partial class Plugin : IDalamudPlugin
             if (ImGui.Button("Cancel follow-up teleport")) { ResetTeleport(); travelMessage = "Teleport canceled."; }
         }
         else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
-        else if (!huntPartyOpen && now < homeUntil && sonarLight is null)
-            ImGui.TextUnformatted($"Closing in {(homeUntil - now + 999) / 1000}s");
         else if (hunts.Count == 0 && now < timedUntil) ImGui.TextUnformatted("Sonar map alert");
         if (!waitingForParty && pendingHunt == null && canGoHome)
             ImGui.TextWrapped("Travel leaves your party or disbands it if you lead.");
@@ -462,7 +469,14 @@ public sealed partial class Plugin : IDalamudPlugin
                     if (hunts[index] == pendingHunt || hunts[index] == searchTarget) CancelEndedHunt();
                     hunts.RemoveAt(index);
                     Log.Information($"Sonar death matched; remaining={hunts.Count}");
-                    if (hunts.Count == 0) homeUntil = now + 10_000;
+                    if (hunts.Count == 0)
+                    {
+                        // The completed hunt takes over from the party-only popup.
+                        // Neither staying grouped nor leaving early changes this deadline.
+                        ResetHuntParty();
+                        RevealAlert();
+                        homeUntil = now + 10_000;
+                    }
                 }
                 else if (!dead && index < 0)
                 {
@@ -505,6 +519,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if (!Client.IsLoggedIn || !Player.IsLoaded || Player.ContentId == 0) return;
         AppDomain.CurrentDomain.SetData(HuntCache + ".ss", ssCycles.ToArray());
+        AppDomain.CurrentDomain.SetData(HuntCache + ".homeUntil", homeUntil);
         var rows = hunts.Select(h => (h.Name, h.World, h.Instance)).ToArray();
         AppDomain.CurrentDomain.SetData(HuntCache, (Environment.TickCount64, Player.ContentId, sonarMuted, rows));
     }
@@ -513,12 +528,15 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         var data = AppDomain.CurrentDomain.GetData(HuntCache);
         var cycles = AppDomain.CurrentDomain.GetData(HuntCache + ".ss");
+        var homeDeadline = AppDomain.CurrentDomain.GetData(HuntCache + ".homeUntil");
+        AppDomain.CurrentDomain.SetData(HuntCache + ".homeUntil", null);
         AppDomain.CurrentDomain.SetData(HuntCache + ".ss", null);
         AppDomain.CurrentDomain.SetData(HuntCache, null);
         if (data is not ValueTuple<long, ulong, bool, (string Name, string World, string Instance)[]> snapshot ||
             !saved.Sonar || !Client.IsLoggedIn || !Player.IsLoaded || snapshot.Item2 != Player.ContentId ||
             Environment.TickCount64 - snapshot.Item1 > 60_000) return;
         if (cycles is (string, string, uint)[] active) ssCycles.UnionWith(active);
+        if (homeDeadline is long until && until > Environment.TickCount64) homeUntil = until;
         foreach (var row in snapshot.Item4)
             if (row.World.Length > 0 && row.World.All(char.IsLetterOrDigit)) hunts.Add(new Hunt(row.Name, row.World, row.Instance));
         sonarMuted = snapshot.Item3;
