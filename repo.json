@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.16.0",
+    "AssemblyVersion": "0.6.17.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.16/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.16/DalamudIoT.zip",
-    "LastUpdate": 1798178026,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.17/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.17/DalamudIoT.zip",
+    "LastUpdate": 1798178797,
     "DownloadCount": 0,
-    "Changelog": "Drag the lower-right corner to resize /iot. The hunt list reserves space for Travel, wraps long names, and moves automation below the list at narrow widths."
+    "Changelog": "The Hunt column fits shorter names like S: The Forecaster. Removed Status while keeping HP checks. Automatic location travel waits 100 ms. Manual Travel, world visits and Party Finder have no added delay."
   }
 ]
