@@ -118,8 +118,12 @@ public sealed partial class Plugin : IDalamudPlugin
         if (PopupVisible(now))
         {
             var open = true;
+            var frame = ImGui.GetFrameHeight();
+            var minWidth = ImGui.CalcTextSize("Leave / Travel home").X + ImGui.CalcTextSize("Turn off Sonar light").X + 6 * frame;
+            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 14 * frame), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(minWidth, 6 * frame), new Vector2(float.MaxValue));
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
-                ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
+                ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
             try
             {
                 if (show)
@@ -139,14 +143,27 @@ public sealed partial class Plugin : IDalamudPlugin
         finally { ImGui.End(); }
     }
 
+    private static float AutomationWidth => ImGui.CalcTextSize("Travel to hunt location").X + 2 * ImGui.GetFrameHeight();
+    private static float FullHuntWidth => ImGui.CalcTextSize("Rank SS: Arch Aethereater").X +
+        ImGui.CalcTextSize("World / instance").X + ImGui.CalcTextSize("HP unknown").X +
+        ImGui.CalcTextSize("Travel   Oldest").X + 6 * ImGui.GetFrameHeight();
+
     private void DrawColumns(long now, bool config)
     {
-        if (!ImGui.BeginTable("##IoTColumns", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV)) return;
+        if (!config && ImGui.GetContentRegionAvail().X < FullHuntWidth + AutomationWidth + ImGui.GetFrameHeight())
+        {
+            DrawTravel(now);
+            ImGui.Separator();
+            DrawAutomation();
+            return;
+        }
+        var sizing = config ? ImGuiTableFlags.SizingFixedFit : ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##IoTColumns", 2, sizing | ImGuiTableFlags.BordersInnerV)) return;
         try
         {
-            ImGui.TableSetupColumn(config ? "Settings" : "Reports");
-            ImGui.TableSetupColumn("Automation", ImGuiTableColumnFlags.WidthFixed,
-                ImGui.CalcTextSize("Travel to hunt location").X + 2 * ImGui.GetFrameHeight());
+            if (config) ImGui.TableSetupColumn("Settings");
+            else ImGui.TableSetupColumn("Reports", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("Automation", ImGuiTableColumnFlags.WidthFixed, AutomationWidth);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             if (config) DrawSettings();
@@ -257,21 +274,32 @@ public sealed partial class Plugin : IDalamudPlugin
             return;
         }
         var oldest = Hunt.Destination(hunts);
-        if (hunts.Count > 0 && ImGui.BeginTable("##Hunts", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
+        var compact = ImGui.GetContentRegionAvail().X < FullHuntWidth;
+        if (hunts.Count > 0 && ImGui.BeginTable(compact ? "##CompactHunts" : "##Hunts", compact ? 2 : 4,
+            ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
         {
             try
             {
-                ImGui.TableSetupColumn("Hunt (oldest first)");
-                ImGui.TableSetupColumn("World / instance");
-                ImGui.TableSetupColumn("Status");
-                ImGui.TableSetupColumn("Destination");
+                ImGui.TableSetupColumn("Hunt (oldest first)", ImGuiTableColumnFlags.WidthStretch);
+                if (!compact)
+                {
+                    ImGui.TableSetupColumn("World / instance", ImGuiTableColumnFlags.WidthFixed);
+                    ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed);
+                }
+                ImGui.TableSetupColumn("Destination", ImGuiTableColumnFlags.WidthFixed,
+                    ImGui.CalcTextSize("Travel   Oldest").X + ImGui.GetFrameHeight());
                 ImGui.TableHeadersRow();
                 foreach (var hunt in hunts)
                 {
                     ImGui.TableNextRow();
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted(hunt.Name);
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{hunt.World} {hunt.Instance}");
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted(hunt.Status);
+                    ImGui.TableNextColumn();
+                    ImGui.PushTextWrapPos(0);
+                    ImGui.TextUnformatted(hunt.Name);
+                    ImGui.PopTextWrapPos();
+                    if (!compact) ImGui.TableNextColumn();
+                    ImGui.TextUnformatted($"{hunt.World} {hunt.Instance}");
+                    if (!compact) ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(hunt.Status);
                     ImGui.TableNextColumn();
                     if (hunt.Dead || hunt.World.Length == 0) ImGui.TextUnformatted("Unavailable");
                     else if (waitingForParty || pendingHunt != null)
@@ -284,7 +312,9 @@ public sealed partial class Plugin : IDalamudPlugin
         }
         if (pendingHunt is { } pending)
         {
+            ImGui.PushTextWrapPos(0);
             ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : "Waiting to teleport:")} {pending.Name} <{pending.World}>");
+            ImGui.PopTextWrapPos();
             if (ImGui.Button("Cancel follow-up teleport")) { ResetTeleport(); travelMessage = "Teleport canceled."; }
         }
         else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
@@ -292,7 +322,7 @@ public sealed partial class Plugin : IDalamudPlugin
             ImGui.TextUnformatted($"Closing in {(homeUntil - now + 999) / 1000}s");
         else if (hunts.Count == 0 && now < timedUntil) ImGui.TextUnformatted("Sonar map alert");
         if (!waitingForParty && pendingHunt == null && canGoHome)
-            ImGui.TextUnformatted("Travel leaves your party or disbands it if you lead.");
+            ImGui.TextWrapped("Travel leaves your party or disbands it if you lead.");
         if (ImGui.BeginTable("##SonarActions", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.BordersInnerV))
         {
             try
