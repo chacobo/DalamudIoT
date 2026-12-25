@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.15.0",
+    "AssemblyVersion": "0.6.16.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.15/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.15/DalamudIoT.zip",
-    "LastUpdate": 1798160682,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.16/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.16/DalamudIoT.zip",
+    "LastUpdate": 1798178026,
     "DownloadCount": 0,
-    "Changelog": "Use /iot to toggle the hunt popup and /iotconfig for settings. Three independent auto-saving stages: Travel to world, Travel to hunt location, Join hunt group. Existing auto-travel applies to both travel stages. Hiding with /iot preserves reports and pending actions; X clears them."
+    "Changelog": "Drag the lower-right corner to resize /iot. The hunt list reserves space for Travel, wraps long names, and moves automation below the list at narrow widths."
   }
 ]
