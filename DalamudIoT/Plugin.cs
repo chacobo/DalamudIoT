@@ -83,6 +83,8 @@ public sealed partial class Plugin : IDalamudPlugin
 
         Framework.Update += OnUpdate;
         Client.CfPop += OnDuty;
+        Client.ZoneInit += OnTravelZoneInit;
+        Chat.LogMessage += OnTravelLog;
         Chat.ChatMessage += OnChat;
         Finder.ReceiveListing += OnListing;
         Register("/pagertest", new CommandInfo((_, _) => Send("test"))
@@ -327,9 +329,14 @@ public sealed partial class Plugin : IDalamudPlugin
         if (pendingHunt is { } pending)
         {
             ImGui.PushTextWrapPos(0);
-            ImGui.TextUnformatted($"{(waitingForParty ? "Leaving party for" : "Waiting to teleport:")} {pending.DisplayName} <{pending.World}>");
+            var status = waitingForParty ? "Leaving party for" : observingTeleport ? (castSeen ? "Teleport casting:" : "Teleport requested:") : "Waiting to teleport:";
+            ImGui.TextUnformatted($"{status} {pending.DisplayName} <{pending.World}>");
             ImGui.PopTextWrapPos();
-            if (ImGui.Button("Cancel follow-up teleport")) { ResetTeleport(); travelMessage = "Teleport canceled."; }
+            if (ImGui.Button(observingTeleport ? "Stop monitoring teleport" : "Cancel follow-up teleport"))
+            {
+                travelMessage = observingTeleport ? "Teleport monitoring stopped." : "Teleport canceled.";
+                ResetTeleport();
+            }
         }
         else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
         else if (hunts.Count == 0 && now < timedUntil) ImGui.TextUnformatted("Sonar map alert");
@@ -375,6 +382,7 @@ public sealed partial class Plugin : IDalamudPlugin
         var popped = Interlocked.Exchange(ref popPending, 0) != 0;
         if (!popped && now < nextCheck)
         {
+            if (worldTrip && Client.IsLoggedIn) UpdateTravel(now);
             if (searchTarget != null && Client.IsLoggedIn) UpdateSearch(now);
             return;
         }
@@ -642,6 +650,8 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         Framework.Update -= OnUpdate;
         Client.CfPop -= OnDuty;
+        Client.ZoneInit -= OnTravelZoneInit;
+        Chat.LogMessage -= OnTravelLog;
         Chat.ChatMessage -= OnChat;
         Finder.ReceiveListing -= OnListing;
         Api.UiBuilder.Draw -= Draw;

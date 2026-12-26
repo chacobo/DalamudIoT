@@ -1,9 +1,12 @@
 using System;
 using System.Reflection;
+using Dalamud.Game.Chat;
+using Dalamud.Game.ClientState;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.IoC;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace DalamudIoT;
@@ -13,11 +16,13 @@ public sealed partial class Plugin
     [PluginService] internal static IPartyList Party { get; private set; } = null!;
     [PluginService] internal static IPlayerState Player { get; private set; } = null!;
     [PluginService] internal static ICondition Conditions { get; private set; } = null!;
+    [PluginService] internal static IObjectTable Objects { get; private set; } = null!;
 
     private Hunt? pendingHunt;
     private bool waitingForParty;
     private bool worldTrip, arrived, automaticTrip;
     private int teleportAttempts;
+    private bool observingTeleport, teleportRejected, castSeen, requestSeen, zoneSeen;
     private long retryTeleportAt;
     private const int AutoLocationDelayMs = 100;
     private long deadline;
@@ -38,6 +43,7 @@ public sealed partial class Plugin
         waitingForParty = false;
         worldTrip = arrived = automaticTrip = false;
         teleportAttempts = 0;
+        observingTeleport = teleportRejected = castSeen = requestSeen = zoneSeen = false;
         retryTeleportAt = 0;
         deadline = 0;
     }
@@ -171,6 +177,79 @@ public sealed partial class Plugin
         catch (Exception) { return false; } // Older builds can lack this IPC.
     }
 
+    private static unsafe bool RequestActive()
+    {
+        var telepo = Telepo.Instance();
+        return telepo != null && telepo->ActiveTeleportRequest;
+    }
+
+    private static bool OverlayVisible(string name)
+    {
+        var addon = GameGui.GetAddonByName(name, 1);
+        return !addon.IsNull && addon.IsVisible;
+    }
+
+    private static bool VisitReady() => !Conditions[ConditionFlag.ReadyingVisitOtherWorld] &&
+        !Conditions[ConditionFlag.WaitingToVisitOtherWorld] && !Conditions[ConditionFlag.Casting87] &&
+        Objects.LocalPlayer is { IsTargetable: true, IsCasting: false } &&
+        !OverlayVisible("NowLoading") && !OverlayVisible("FadeMiddle") && !OverlayVisible("FadeBack") &&
+        !RequestActive() && !LifestreamBusy();
+
+    private void OnTravelZoneInit(ZoneInitEventArgs zone)
+    {
+        if (observingTeleport) zoneSeen = true;
+    }
+
+    private void OnTravelLog(ILogMessage message)
+    {
+        // LogMessage 1672: "Unable to teleport at this time." Ignore unrelated errors.
+        if (!observingTeleport) return;
+        if (message.LogMessageId == 1672) teleportRejected = true;
+        if (message.LogMessageId == 1665) Log.Information("Game reports another teleport already underway (1665).");
+    }
+
+    private void ObserveTeleport(long now)
+    {
+        if (zoneSeen || ChangingArea)
+        {
+            Log.Information($"Hunt teleport zone transition observed. Cast={castSeen}, native request={requestSeen}.");
+            ResetTeleport();
+            travelMessage = "";
+            return;
+        }
+        var active = RequestActive();
+        requestSeen |= active;
+        if (!castSeen && Objects.LocalPlayer is { IsCasting: true, CastActionId: 5 })
+        {
+            castSeen = true;
+            Log.Information("Hunt Teleport cast started.");
+        }
+        // Neither a cleared native flag nor a missing cast proves failure. Never
+        // replay after a cast, zoning, or an ambiguous timeout.
+        if (!teleportRejected || active || castSeen || !Ready || Objects.LocalPlayer is not { IsCasting: false }) return;
+        if (retryTeleportAt == 0)
+        {
+            Log.Information("Hunt teleport rejected by game before cast (1672).");
+            RetryTeleport(now);
+            return;
+        }
+        // Keep observing during backoff in case a cast or zone change supersedes the error.
+        if (now < retryTeleportAt) return;
+        observingTeleport = false;
+    }
+
+    private void RetryTeleport(long now)
+    {
+        if (teleportAttempts < 5)
+        {
+            retryTeleportAt = now + 500;
+            travelMessage = "Teleport unavailable. Retrying...";
+            return;
+        }
+        ResetTeleport();
+        travelMessage = "Teleport unavailable. Check Sonar and attunement.";
+    }
+
     private static unsafe bool CanTeleport()
     {
         var actions = ActionManager.Instance();
@@ -188,9 +267,9 @@ public sealed partial class Plugin
         if (!waitingForParty && pendingHunt is null) return;
         if (now >= deadline)
         {
-            Log.Information($"Travel follow-up timed out. Arrived={arrived}, teleport attempts={teleportAttempts}.");
+            Log.Information($"Travel follow-up timed out. Arrived={arrived}, teleport attempts={teleportAttempts}, accepted={observingTeleport}, native request={requestSeen}, cast={castSeen}.");
+            travelMessage = observingTeleport ? "Teleport unconfirmed. No automatic retry." : "Travel follow-up timed out.";
             ResetTeleport();
-            travelMessage = "Travel follow-up timed out.";
             homeUntil = Math.Max(homeUntil, now + 5000);
             return;
         }
@@ -201,6 +280,11 @@ public sealed partial class Plugin
             return;
         }
         if (pendingHunt is not { } target) return;
+        if (observingTeleport)
+        {
+            ObserveTeleport(now);
+            if (observingTeleport || pendingHunt == null) return;
+        }
         if (!Ready || Client.TerritoryType == 0) return;
         if (!OnWorld(target))
         {
@@ -211,7 +295,6 @@ public sealed partial class Plugin
         {
             arrived = true;
             deadline = now + 15_000;
-            if (automaticTrip && worldTrip) retryTeleportAt = now + AutoLocationDelayMs;
             // UpdateSearch runs after UpdateTravel. Arm it once, independently
             // of teleport availability, and never restart it during retries.
             if (joinOnArrival && saved.AutoJoinHunt && !InParty)
@@ -228,27 +311,30 @@ public sealed partial class Plugin
             return;
         }
         if (now < retryTeleportAt) return;
-        if (!CanTeleport() || (worldTrip && LifestreamBusy()))
+        if (!CanTeleport() || (worldTrip && !VisitReady()))
         {
             if (retryTeleportAt == 0) Log.Information("Waiting for Teleport availability or Lifestream completion.");
-            retryTeleportAt = now + 100;
+            retryTeleportAt = now;
             return;
         }
         Commands.Commands.TryGetValue("/sonar", out var sonar);
         teleportAttempts++;
+        retryTeleportAt = 0;
+        observingTeleport = worldTrip; // Capture even synchronous game errors.
+        teleportRejected = requestSeen = false;
         var accepted = Hunt.Teleport(target, sonar?.Handler.Target, out var result);
         Log.Information($"Hunt teleport attempt {teleportAttempts}: {result}.");
         if (target.Dead) { CancelEndedHunt(); return; }
         if (!accepted)
         {
-            if (teleportAttempts < 5)
-            {
-                retryTeleportAt = now + 500;
-                travelMessage = "Teleport unavailable. Retrying...";
-                return;
-            }
-            ResetTeleport();
-            travelMessage = "Teleport unavailable. Check Sonar and attunement.";
+            observingTeleport = false;
+            RetryTeleport(now);
+            return;
+        }
+        if (worldTrip)
+        {
+            travelMessage = "";
+            ObserveTeleport(now);
             return;
         }
         ResetTeleport();
