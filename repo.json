@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.18.0",
+    "AssemblyVersion": "0.6.19.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.18/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.18/DalamudIoT.zip",
-    "LastUpdate": 1798180940,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.19/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.19/DalamudIoT.zip",
+    "LastUpdate": 1798278584,
     "DownloadCount": 0,
-    "Changelog": "Leave / Travel home appears at the top of the popup for 10 seconds after the final hunt death report. Party membership, duplicate deaths and short plugin reloads do not reset the countdown."
+    "Changelog": "Hunt travel after world visits waits for player and screen readiness, monitors Teleport casting and zoning, and retries explicit temporary pre-cast failures. Party Finder remains independent. Same-world automatic travel keeps its 100 ms delay."
   }
 ]
