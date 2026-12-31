@@ -655,6 +655,15 @@ public sealed partial class Plugin : IDalamudPlugin
             return;
         }
         status = "Sending...";
+        if (saved.Direct)
+        {
+            var corner = sonar ? "Matrix Top Right" : "Matrix Top Left";
+            if (Uri.UnescapeDataString(url.AbsolutePath) == $"/light/{corner}/turn_on")
+            {
+                var preview = sonar ? "Matrix Sonar Preview" : "Matrix Duty Preview";
+                QueuePost(new Uri(url, $"/number/{Uri.EscapeDataString(preview)}/set?value={Math.Clamp(saved.Seconds, 1, 60) * 1000}"), "preview");
+            }
+        }
         QueuePost(saved.Direct ? url : new Uri(url, "test"), kind);
     }
 

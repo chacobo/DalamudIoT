@@ -31,7 +31,7 @@ If your device doesn't have the ESPHome web server enabled, [configure it first]
    - **Split matrix:** Click **Use 4x4 corners**. The firmware must already expose `Matrix Top Left` and `Matrix Top Right`. The preset fills in the names; it doesn't split the hardware.
    - **Single light:** Enter its exact name under **Duty light** and leave **Sonar light** blank.
    - **Two other lights:** Enter each light’s exact name.
-4. Click **Test duty** and **Test Sonar** to preview your settings. Both tests default to five seconds at 10% brightness.
+4. Click **Test duty** and **Test Sonar** to preview your settings. On updated GamePager matrices, tests fade one row at a time from the top. Sonar switches from blue to orange after the first fifth of the preview. GamePager uses five seconds. Direct mode uses the configured test duration with the 4×4 preset. `/pagertest` previews Duty.
 5. Enable the alerts you want. **All settings apply and save immediately.** Run `/pagertest` to check the saved duty color. Run `/iotconfig` again to close settings.
 
 Upgrading from a single light? Selecting the corner preset immediately replaces both light names.
