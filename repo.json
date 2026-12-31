@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.20.0",
+    "AssemblyVersion": "0.6.21.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.20/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.20/DalamudIoT.zip",
-    "LastUpdate": 1798755480,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.21/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.21/DalamudIoT.zip",
+    "LastUpdate": 1798756059,
     "DownloadCount": 0,
-    "Changelog": "Duty alerts count down from 45 seconds. Pulled local marks turn orange and show remaining HP on updated GamePager matrices. Leave / Travel home stays available for 30 seconds after the final death."
+    "Changelog": "Preview the row fade with Test duty, Test Sonar or /pagertest on updated GamePager matrices. Sonar turns orange after the first fifth of the test. Use GamePager 0.7.1 or the direct matrix preset."
   }
 ]
