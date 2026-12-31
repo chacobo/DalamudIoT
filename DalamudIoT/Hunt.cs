@@ -7,8 +7,34 @@ using Dalamud.Game.Text;
 
 namespace DalamudIoT;
 
-internal sealed class Hunt(string name, string world, string instance)
+internal sealed class Hunt(string name, string world, string instance, uint territory = 0)
 {
+    internal uint Territory { get; set; } = territory;
+    internal int? HpBasisPoints { get; private set; }
+    internal bool Pulled => started == true && !dead;
+    internal static string InstanceLabel(uint id) => id switch
+    {
+        0 => "",
+        <= 9 => ((char)((uint)SeIconChar.Instance1 + id - 1)).ToString(),
+        _ => $"i{id}"
+    };
+
+    internal static Hunt? Current(List<Hunt> hunts, string world, uint zone, uint instance, Hunt? selected)
+    {
+        if (zone == 0) return null;
+        var label = InstanceLabel(instance);
+        Hunt? single = null, pulled = null;
+        int count = 0, engaged = 0;
+        foreach (var h in hunts)
+        {
+            if (h.Dead || h.Territory != zone || h.World != world || h.Instance != label) continue;
+            if (h == selected) return h;
+            single = h;
+            count++;
+            if (h.Pulled) { pulled = h; engaged++; }
+        }
+        return count == 1 ? single : engaged == 1 ? pulled : null;
+    }
     internal string Name { get; } = name;
     internal string DisplayName { get; } = name.StartsWith("Rank ", StringComparison.Ordinal) ? name[5..] : name;
     internal string World { get; } = world;
@@ -33,6 +59,7 @@ internal sealed class Hunt(string name, string world, string instance)
         foreach (var hunt in reports)
         {
             hunt.started = null;
+            hunt.HpBasisPoints = null;
             hunt.dead = false;
         }
         if (handler?.GetType().FullName != "SonarPlugin.SonarCommands") return false;
@@ -54,12 +81,7 @@ internal sealed class Hunt(string name, string world, string instance)
             {
                 var state = Read(entry, "Value");
                 if (state is null || Read(state, "InstanceId") is not uint id) continue;
-                var instance = id switch
-                {
-                    0 => "",
-                    <= 9 => ((char)((uint)SeIconChar.Instance1 + id - 1)).ToString(),
-                    _ => $"i{id}"
-                };
+                var instance = InstanceLabel(id);
                 var info = Read(state, "Info");
                 var name = $"Rank {Read(info, "Rank")}: {Read(info, "Name")}";
                 if (!reports.Any(h => h.Name == name && h.Instance == instance)) continue;
@@ -69,8 +91,9 @@ internal sealed class Hunt(string name, string world, string instance)
                 var relay = relayProperty?.GetValue(state);
                 if (Read(relay, "CurrentHp") is uint hp && Read(relay, "MaxHp") is uint max && max > 0)
                 {
-                    match.started = hp < max;
+                    match.started = Read(relay, "IsPulled") as bool? ?? hp < max;
                     match.dead = hp == 0;
+                    match.HpBasisPoints = (int)Math.Min(10000UL, (hp * 10000UL + max / 2) / max);
                 }
                 if (match != destination) continue;
                 if (match.dead) { result = "hunt dead"; return false; }

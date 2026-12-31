@@ -78,7 +78,7 @@ public sealed partial class Plugin
             if (LeaveParty(now)) pendingHunt = target;
             return;
         }
-        if (target is null) { SendHome(); return; }
+        if (target is null) { selectedMark = null; SendHome(); return; }
         // Manual Travel explicitly requests the full trip. The two checkboxes
         // control only trips started automatically by a new report.
         if (soloOnly && !(OnWorld(target) ? saved.AutoLocation : saved.AutoTravel)) return;
@@ -90,7 +90,7 @@ public sealed partial class Plugin
             joinOnArrival = saved.AutoJoinHunt;
             Log.Information($"Sonar world travel requested for hunt row {hunts.IndexOf(target) + 1}.");
         }
-        pendingHunt = target;
+        selectedMark = pendingHunt = target;
         if (automaticTrip && !worldTrip) retryTeleportAt = now + AutoLocationDelayMs;
         deadline = now + 300_000;
     }

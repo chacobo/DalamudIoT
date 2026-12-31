@@ -32,7 +32,7 @@ public sealed class Settings : IPluginConfiguration
         SonarLightName = "Matrix Top Right";
     }
 
-    internal Uri? Flash(bool sonar, int? seconds = null)
+    internal Uri? Flash(bool sonar, int? seconds = null, bool pulled = false)
     {
         if (!Direct)
             return new Uri($"http://127.0.0.1:43172/v1/{(sonar ? "sonar" : "duty")}/turn_on");
@@ -42,7 +42,7 @@ public sealed class Settings : IPluginConfiguration
             ip.GetAddressBytes() is not ([10, _, _, _] or [192, 168, _, _] or [172, >= 16 and <= 31, _, _]))
             return null;
 
-        var color = sonar ? SonarColor : DutyColor;
+        var color = pulled ? new Vector3(1, 0.5f, 0) : sonar ? SonarColor : DutyColor;
         static int Byte(float value) => (int)MathF.Round(Math.Clamp(value, 0, 1) * 255);
         var brightness = Byte(Math.Clamp(Brightness, 1, 100) / 100f);
         return new Uri($"http://{ip}/light/{Uri.EscapeDataString(name.Trim())}/turn_on?r={Byte(color.X)}&g={Byte(color.Y)}&b={Byte(color.Z)}&brightness={brightness}&flash={Math.Clamp(seconds ?? Seconds, 1, 60)}");

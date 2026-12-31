@@ -45,6 +45,10 @@ public sealed partial class Plugin : IDalamudPlugin
     private long nextCheck, renewAt;
     private int popPending;
     private long popFallbackUntil;
+    private long dutyDeadline;
+    private Hunt? selectedMark, currentMark;
+    private int lastHp = -1;
+    private const int DutyWindow = 45_000;
     private Uri? dutyLight;
     private readonly List<Hunt> hunts = new();
     private readonly HashSet<(string World, string Instance, uint Zone)> ssCycles = new();
@@ -53,6 +57,8 @@ public sealed partial class Plugin : IDalamudPlugin
     private Uri? sonarLight;
     private bool sonarMuted;
     private const string HuntCache = "DalamudIoT.Sonar.Reload.v1";
+    private const long HomeGraceMilliseconds = 30_000;
+    private const long HuntReloadLimitMilliseconds = 60_000;
     private Task delivery = Task.CompletedTask;
 
     public Plugin()
@@ -110,13 +116,6 @@ public sealed partial class Plugin : IDalamudPlugin
     private void Draw()
     {
         var now = Environment.TickCount64;
-        // Hiding the popup must not suspend death detection for pending travel.
-        if (hunts.Count > 0 && now >= nextHealthCheck)
-        {
-            nextHealthCheck = now + 500;
-            Commands.Commands.TryGetValue("/sonar", out var sonar);
-            Hunt.ReadHealth(hunts, sonar?.Handler.Target);
-        }
         if (PopupVisible(now))
         {
             var open = true;
@@ -407,10 +406,12 @@ public sealed partial class Plugin : IDalamudPlugin
         if (!enabled || answered || ready)
             popFallbackUntil = 0;
         else if (popped)
-            popFallbackUntil = now + 5000;
+            popFallbackUntil = now + DutyWindow;
         if (popped)
             Log.Information($"Duty pop: enabled={saved.Duty}, loggedIn={Client.IsLoggedIn}, queue={state}, confirmed={ready}");
         ready |= now < popFallbackUntil;
+        if (!ready) dutyDeadline = 0;
+        else if (dutyDeadline == 0) dutyDeadline = now + DutyWindow;
         if (!ready || !ReferenceEquals(saved, activeSettings))
         {
             StopDuty();
@@ -424,7 +425,7 @@ public sealed partial class Plugin : IDalamudPlugin
         if (automaticTrip && retryTeleportAt > now) nextCheck = Math.Min(nextCheck, retryTeleportAt);
         if (dutyLight is null || now < renewAt) return;
         renewAt = now + 4000;
-        QueuePost(dutyLight, "duty_ready");
+        SendLayer(dutyLight, false, (int)Math.Clamp(dutyDeadline - now, 0, DutyWindow));
     }
 
     private Settings? activeSettings;
@@ -472,9 +473,11 @@ public sealed partial class Plugin : IDalamudPlugin
                 if (main && dead) ssCycles.Remove(cycle);
                 var first = !dead && (main || minion) && ssCycles.Add(cycle);
                 var index = hunts.FindIndex(h => h.Name == name && h.World == world && h.Instance == instance);
+                if (index >= 0 && !dead) hunts[index].Territory = map.TerritoryType.RowId;
                 if (dead && index >= 0)
                 {
                     if (hunts[index] == pendingHunt || hunts[index] == searchTarget) CancelEndedHunt();
+                    if (hunts[index] == selectedMark) selectedMark = null;
                     hunts.RemoveAt(index);
                     Log.Information($"Sonar death matched; remaining={hunts.Count}");
                     if (hunts.Count == 0)
@@ -483,12 +486,12 @@ public sealed partial class Plugin : IDalamudPlugin
                         // Neither staying grouped nor leaving early changes this deadline.
                         ResetHuntParty();
                         RevealAlert();
-                        homeUntil = now + 10_000;
+                        homeUntil = now + HomeGraceMilliseconds;
                     }
                 }
                 else if (!dead && index < 0)
                 {
-                    var added = new Hunt(name, world, instance);
+                    var added = new Hunt(name, world, instance, map.TerritoryType.RowId);
                     hunts.Add(added);
                     RevealAlert();
                     sonarMuted = false;
@@ -529,12 +532,15 @@ public sealed partial class Plugin : IDalamudPlugin
         AppDomain.CurrentDomain.SetData(HuntCache + ".ss", ssCycles.ToArray());
         AppDomain.CurrentDomain.SetData(HuntCache + ".homeUntil", homeUntil);
         var rows = hunts.Select(h => (h.Name, h.World, h.Instance)).ToArray();
+        AppDomain.CurrentDomain.SetData(HuntCache + ".zones", hunts.Select(h => h.Territory).ToArray());
         AppDomain.CurrentDomain.SetData(HuntCache, (Environment.TickCount64, Player.ContentId, sonarMuted, rows));
     }
 
     private void RestoreHunts()
     {
         var data = AppDomain.CurrentDomain.GetData(HuntCache);
+        var zones = AppDomain.CurrentDomain.GetData(HuntCache + ".zones") as uint[];
+        AppDomain.CurrentDomain.SetData(HuntCache + ".zones", null);
         var cycles = AppDomain.CurrentDomain.GetData(HuntCache + ".ss");
         var homeDeadline = AppDomain.CurrentDomain.GetData(HuntCache + ".homeUntil");
         AppDomain.CurrentDomain.SetData(HuntCache + ".homeUntil", null);
@@ -542,11 +548,15 @@ public sealed partial class Plugin : IDalamudPlugin
         AppDomain.CurrentDomain.SetData(HuntCache, null);
         if (data is not ValueTuple<long, ulong, bool, (string Name, string World, string Instance)[]> snapshot ||
             !saved.Sonar || !Client.IsLoggedIn || !Player.IsLoaded || snapshot.Item2 != Player.ContentId ||
-            Environment.TickCount64 - snapshot.Item1 > 60_000) return;
+            Environment.TickCount64 - snapshot.Item1 > HuntReloadLimitMilliseconds) return;
         if (cycles is (string, string, uint)[] active) ssCycles.UnionWith(active);
         if (homeDeadline is long until && until > Environment.TickCount64) homeUntil = until;
-        foreach (var row in snapshot.Item4)
-            if (row.World.Length > 0 && row.World.All(char.IsLetterOrDigit)) hunts.Add(new Hunt(row.Name, row.World, row.Instance));
+        for (var i = 0; i < snapshot.Item4.Length; i++)
+        {
+            var row = snapshot.Item4[i];
+            if (row.World.Length > 0 && row.World.All(char.IsLetterOrDigit))
+                hunts.Add(new Hunt(row.Name, row.World, row.Instance, zones?.ElementAtOrDefault(i) ?? 0));
+        }
         sonarMuted = snapshot.Item3;
         Log.Information($"Sonar restored {hunts.Count} reports after plugin reload.");
     }
@@ -554,6 +564,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private void ClearSonar()
     {
         hunts.Clear();
+        selectedMark = currentMark = null;
         sonarMuted = false;
         timedUntil = homeUntil = 0;
         ResetTravel();
@@ -578,6 +589,15 @@ public sealed partial class Plugin : IDalamudPlugin
             return;
         }
         if (saved.ShowHuntParty) UpdateHuntParty(now);
+        if (hunts.Count > 0 && now >= nextHealthCheck)
+        {
+            nextHealthCheck = now + 500;
+            Commands.Commands.TryGetValue("/sonar", out var sonar);
+            Hunt.ReadHealth(hunts, sonar?.Handler.Target);
+        }
+        currentMark = hunts.Count > 0 && Player.IsLoaded && !ChangingArea
+            ? Hunt.Current(hunts, Player.CurrentWorld.Value.Name.ToString(), Client.TerritoryType, Client.Instance, selectedMark)
+            : null;
         UpdateTravel(now);
         if (searchTarget != null) UpdateSearch(now);
         if (hunts.Count == 0 && now >= timedUntil)
@@ -587,13 +607,37 @@ public sealed partial class Plugin : IDalamudPlugin
             return;
         }
         if (sonarMuted) return;
+        if (now >= timedUntil && hunts.TrueForAll(h => h.Dead)) { StopSonar(); return; }
         var target = saved.Flash(true, 8);
         if (SameLight(target, dutyLight)) target = null;
         if (target != sonarLight) StopSonar();
         sonarLight = target;
-        if (target is null || now < sonarRenewAt) return;
+        var hp = currentMark is { Pulled: true, HpBasisPoints: int value } ? value : -1;
+        if (target is null || (now < sonarRenewAt && hp == lastHp)) return;
+        // Coalesce changing HP while a slow device is still handling a previous update.
+        if (now < sonarRenewAt && !delivery.IsCompleted) return;
+        lastHp = hp;
         sonarRenewAt = now + 4000;
-        QueuePost(target, "sonar_relay");
+        SendLayer(target, true, hp);
+    }
+
+    private void SendLayer(Uri light, bool sonar, int value)
+    {
+        if (light.IsLoopback)
+        {
+            light = new Uri(light, $"?{(sonar ? "hpBasisPoints" : "remainingMs")}={value}");
+        }
+        else
+        {
+            var corner = sonar ? "Matrix Top Right" : "Matrix Top Left";
+            if (Uri.UnescapeDataString(light.AbsolutePath) == $"/light/{corner}/turn_on")
+            {
+                var number = sonar ? "Matrix Hunt HP" : "Matrix Duty Remaining";
+                QueuePost(new Uri(light, $"/number/{Uri.EscapeDataString(number)}/set?value={value}"), "progress");
+            }
+            if (sonar && value >= 0) light = saved.Flash(true, 8, pulled: true)!;
+        }
+        QueuePost(light, sonar ? "sonar_relay" : "duty_ready");
     }
 
     private void Send(string kind, bool sonar = false)
