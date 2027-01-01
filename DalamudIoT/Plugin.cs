@@ -120,7 +120,7 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             var open = true;
             var frame = ImGui.GetFrameHeight();
-            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 14 * frame), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 17 * frame), ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSizeConstraints(new Vector2(ActionWidth, 6 * frame), new Vector2(float.MaxValue));
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
                 ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
@@ -224,8 +224,11 @@ public sealed partial class Plugin : IDalamudPlugin
         ImGui.TextDisabled("Nearest aetheryte · Gil");
         FlowArrow();
         changed |= ImGui.Checkbox("Join hunt group", ref draft.AutoJoinHunt);
-        if (changed) SaveChanges();
         ImGui.TextDisabled("After world travel only");
+        FlowArrow();
+        changed |= ImGui.Checkbox("Set flag and open map", ref draft.AutoMap);
+        ImGui.TextDisabled("After hunt teleport");
+        if (changed) SaveChanges();
     }
 
     private static void FlowArrow()
@@ -258,6 +261,7 @@ public sealed partial class Plugin : IDalamudPlugin
         if (saved.Sonar && !next.Sonar) ClearSonar();
         if (!next.ShowHuntParty) ResetHuntParty();
         if (!next.AutoJoinHunt) ResetSearch();
+        if (!next.AutoMap) mapTarget = null;
         saved = next;
         ValidateDevice();
         status = "Saved automatically.";
@@ -600,6 +604,7 @@ public sealed partial class Plugin : IDalamudPlugin
             : null;
         UpdateTravel(now);
         if (searchTarget != null) UpdateSearch(now);
+        if (mapTarget != null) UpdateHuntMap(now);
         if (hunts.Count == 0 && now >= timedUntil)
         {
             StopSonar();

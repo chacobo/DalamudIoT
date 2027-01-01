@@ -19,6 +19,8 @@ public sealed partial class Plugin
     [PluginService] internal static IObjectTable Objects { get; private set; } = null!;
 
     private Hunt? pendingHunt;
+    private Hunt? mapTarget;
+    private long mapUntil;
     private bool waitingForParty;
     private bool worldTrip, arrived, automaticTrip;
     private int teleportAttempts;
@@ -31,6 +33,7 @@ public sealed partial class Plugin
 
     private void ResetTravel()
     {
+        mapTarget = null;
         ResetSearch();
         ResetTeleport();
         travelMessage = "";
@@ -213,6 +216,11 @@ public sealed partial class Plugin
         if (zoneSeen || ChangingArea)
         {
             Log.Information($"Hunt teleport zone transition observed. Cast={castSeen}, native request={requestSeen}.");
+            if (saved.AutoMap)
+            {
+                mapTarget = pendingHunt;
+                mapUntil = now + 30_000;
+            }
             ResetTeleport();
             travelMessage = "";
             return;
@@ -236,6 +244,25 @@ public sealed partial class Plugin
         // Keep observing during backoff in case a cast or zone change supersedes the error.
         if (now < retryTeleportAt) return;
         observingTeleport = false;
+    }
+
+    private void UpdateHuntMap(long now)
+    {
+        if (mapTarget is not { } target) return;
+        if (!saved.AutoMap || now >= mapUntil || target != selectedMark || target.Dead || !hunts.Contains(target))
+        {
+            mapTarget = null;
+            return;
+        }
+        // Wait for the selected world, territory and instance after the loading screen.
+        // Never substitute another local mark or wait on Party Finder.
+        if (currentMark != target || !ReadyForUi || Objects.LocalPlayer is not { IsTargetable: true } ||
+            OverlayVisible("NowLoading") || OverlayVisible("FadeMiddle") || OverlayVisible("FadeBack")) return;
+        mapTarget = null;
+        Commands.Commands.TryGetValue("/sonar", out var sonar);
+        if (!Hunt.OpenMap(target, sonar?.Handler.Target, out var result))
+            travelMessage = "Could not open the selected hunt in Sonar.";
+        Log.Information($"Hunt map: {result}.");
     }
 
     private void RetryTeleport(long now)
@@ -320,7 +347,7 @@ public sealed partial class Plugin
         Commands.Commands.TryGetValue("/sonar", out var sonar);
         teleportAttempts++;
         retryTeleportAt = 0;
-        observingTeleport = worldTrip; // Capture even synchronous game errors.
+        observingTeleport = worldTrip || saved.AutoMap; // Capture even synchronous game errors.
         teleportRejected = requestSeen = false;
         var accepted = Hunt.Teleport(target, sonar?.Handler.Target, out var result);
         Log.Information($"Hunt teleport attempt {teleportAttempts}: {result}.");
@@ -331,7 +358,7 @@ public sealed partial class Plugin
             RetryTeleport(now);
             return;
         }
-        if (worldTrip)
+        if (observingTeleport)
         {
             travelMessage = "";
             ObserveTeleport(now);

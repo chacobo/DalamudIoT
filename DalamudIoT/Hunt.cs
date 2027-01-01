@@ -53,7 +53,10 @@ internal sealed class Hunt(string name, string world, string instance, uint terr
 
     internal static bool Teleport(Hunt hunt, object? handler, out string result) => ReadTracker([hunt], handler, hunt, out result);
 
-    private static bool ReadTracker(List<Hunt> reports, object? handler, Hunt? destination, out string result)
+    internal static bool OpenMap(Hunt hunt, object? handler, out string result) =>
+        ReadTracker([hunt], handler, hunt, out result, openMap: true);
+
+    private static bool ReadTracker(List<Hunt> reports, object? handler, Hunt? destination, out string result, bool openMap = false)
     {
         result = "Sonar commands unavailable";
         foreach (var hunt in reports)
@@ -88,6 +91,8 @@ internal sealed class Hunt(string name, string world, string instance, uint terr
                 var world = Read(getWorld.Invoke(null, [state]), "Name") as string;
                 var match = reports.Find(h => h.World == world && h.Name == name && h.Instance == instance);
                 if (match is null) continue;
+                if (openMap && (match.Territory == 0 || Read(state, "ZoneId") is not uint zone ||
+                    zone != match.Territory || Read(state, "Status")?.ToString() == "Killed")) continue;
                 var relay = relayProperty?.GetValue(state);
                 if (Read(relay, "CurrentHp") is uint hp && Read(relay, "MaxHp") is uint max && max > 0)
                 {
@@ -98,10 +103,24 @@ internal sealed class Hunt(string name, string world, string instance, uint terr
                 if (match != destination) continue;
                 if (match.dead) { result = "hunt dead"; return false; }
                 if (relay == null) { result = "hunt position unavailable"; return false; }
-                // Sonar needs a position, not an HP reading. Only use the single-argument
-                // overload after verifying the world; the other can redirect to a city.
                 const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
                 var window = handler.GetType().GetProperty("MainWindow", flags)?.GetValue(handler);
+                if (openMap)
+                {
+                    // Invoke the listing's explicit Map action, independent of mouse bindings.
+                    var action = window?.GetType().Assembly.GetType("SonarPlugin.Config.ClickAction");
+                    var click = action == null ? null : window!.GetType().GetMethod("PerformClickAction", flags,
+                        null, [stateType, action], null);
+                    if (click == null || !action!.IsEnum || !Enum.IsDefined(action, "Map"))
+                    {
+                        result = "Sonar map action unavailable";
+                        return false;
+                    }
+                    click.Invoke(window, [state, Enum.Parse(action, "Map")]);
+                    result = "requested Sonar flag and map";
+                    return true;
+                }
+                // Only the single-argument overload avoids a city redirect on mismatch.
                 var manager = window?.GetType().GetProperty("Aetherytes", flags)?.GetValue(window);
                 var teleport = manager?.GetType().GetMethod("TeleportToClosest", [relay.GetType()]);
                 if (teleport == null) { result = "Sonar teleport method unavailable"; return false; }
