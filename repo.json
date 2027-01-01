@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.24.0",
+    "AssemblyVersion": "0.6.25.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.24/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.24/DalamudIoT.zip",
-    "LastUpdate": 1798777207,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.25/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.25/DalamudIoT.zip",
+    "LastUpdate": 1798778862,
     "DownloadCount": 0,
-    "Changelog": "New optional hunt arrival steps: PLD + Iron Will and Flying Mount Roulette. Mount on your current job or wait for confirmed PLD and Iron Will when both are enabled. Both default off."
+    "Changelog": "On hunt arrival: choose a preferred class or job by role, icon and level. Locked entries are disabled. Tank stance adapts to your selection. Existing Paladin, Iron Will and mount settings carry over."
   }
 ]
