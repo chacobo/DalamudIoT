@@ -13,8 +13,8 @@ internal sealed record TankStance(string Name, uint ActionId, uint StatusId)
     // Only verified PvE action/status pairs. New jobs can still equip without a mapping.
     internal static TankStance? ForJob(uint id) => id switch
     {
-        1 or 19 => new("Iron Will", 28, 79),
-        3 or 21 => new("Defiance", 48, 91),
+        19 => new("Iron Will", 28, 79),
+        21 => new("Defiance", 48, 91),
         32 => new("Grit", 3629, 743),
         37 => new("Royal Guard", 16142, 1833),
         _ => null

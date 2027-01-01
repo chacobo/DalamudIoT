@@ -9,7 +9,7 @@ using Lumina.Excel.Sheets;
 
 namespace DalamudIoT;
 
-internal enum JobRole { Tank, Healer, Melee, PhysicalRanged, MagicalRanged, Crafting, Gathering, Other }
+internal enum JobRole { Tank, Healer, Melee, PhysicalRanged, MagicalRanged, Other }
 
 internal sealed record JobChoice(ClassJob Row, string Name, string Abbreviation, JobRole Role)
 {
@@ -20,8 +20,6 @@ internal sealed record JobChoice(ClassJob Row, string Name, string Abbreviation,
         (2, _) => JobRole.Melee,
         (3, 30) => JobRole.PhysicalRanged, // Disciple of War
         (3, 31) => JobRole.MagicalRanged, // Disciple of Magic
-        (0, 33) => JobRole.Crafting,
-        (0, 32) => JobRole.Gathering,
         _ => JobRole.Other
     };
 
@@ -30,8 +28,6 @@ internal sealed record JobChoice(ClassJob Row, string Name, string Abbreviation,
         JobRole.Melee => "Melee DPS",
         JobRole.PhysicalRanged => "Physical Ranged DPS",
         JobRole.MagicalRanged => "Magical Ranged DPS",
-        JobRole.Crafting => "Disciples of the Hand",
-        JobRole.Gathering => "Disciples of the Land",
         _ => Role.ToString()
     };
 }
@@ -45,7 +41,8 @@ public sealed partial class Plugin
     // Only sheet metadata is stable across characters. Resolve levels and unlocks live.
     private JobChoice[]? jobs;
     private JobChoice[] Jobs => jobs ??= Data.GetExcelSheet<ClassJob>()
-        .Where(row => row.RowId != 0 && row.ExpArrayIndex >= 0 && !row.Abbreviation.IsEmpty && !row.Name.IsEmpty)
+        .Where(row => row.JobIndex > 0 && row.Role != 0 && row.ExpArrayIndex >= 0 &&
+            !row.Abbreviation.IsEmpty && !row.Name.IsEmpty)
         .Select(row => new JobChoice(row, System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(row.Name.ToString()),
             row.Abbreviation.ToString(), JobChoice.Group(row.Role, row.ClassJobCategory.RowId)))
         .OrderBy(job => job.Role).ThenBy(job => job.Row.UIPriority).ThenBy(job => job.Row.RowId).ToArray();
@@ -77,7 +74,7 @@ public sealed partial class Plugin
         var selected = FindJob(draft.PreferredJob);
         var changed = false;
         var height = ImGui.GetFrameHeight();
-        ImGui.TextDisabled("Preferred class / job");
+        ImGui.TextDisabled("Preferred job");
         var preview = draft.PreferredJob == 0 ? keep : "Unavailable";
         if (selected != null)
         {

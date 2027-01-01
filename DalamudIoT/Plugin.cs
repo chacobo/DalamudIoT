@@ -71,6 +71,8 @@ public sealed partial class Plugin : IDalamudPlugin
             saved.UseCorners();
         }
         saved.Upgrade();
+        if (saved.PreferredJob != 0 && FindJob(saved.PreferredJob) == null)
+            saved.PreferredJob = 0; // Previously selectable base class, crafter or gatherer.
         draft = saved.Copy();
         ValidateDevice();
         RestoreHunts();
