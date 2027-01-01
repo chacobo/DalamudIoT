@@ -223,11 +223,11 @@ public sealed partial class Plugin : IDalamudPlugin
         changed |= ImGui.Checkbox("Travel to hunt location", ref draft.AutoLocation);
         ImGui.TextDisabled("Nearest aetheryte · Gil");
         FlowArrow();
+        changed |= ImGui.Checkbox("Set flag and open map", ref draft.AutoMap);
+        ImGui.TextDisabled("On teleport request");
+        FlowArrow();
         changed |= ImGui.Checkbox("Join hunt group", ref draft.AutoJoinHunt);
         ImGui.TextDisabled("After world travel only");
-        FlowArrow();
-        changed |= ImGui.Checkbox("Set flag and open map", ref draft.AutoMap);
-        ImGui.TextDisabled("After hunt teleport");
         if (changed) SaveChanges();
     }
 
@@ -261,7 +261,6 @@ public sealed partial class Plugin : IDalamudPlugin
         if (saved.Sonar && !next.Sonar) ClearSonar();
         if (!next.ShowHuntParty) ResetHuntParty();
         if (!next.AutoJoinHunt) ResetSearch();
-        if (!next.AutoMap) mapTarget = null;
         saved = next;
         ValidateDevice();
         status = "Saved automatically.";
@@ -604,7 +603,6 @@ public sealed partial class Plugin : IDalamudPlugin
             : null;
         UpdateTravel(now);
         if (searchTarget != null) UpdateSearch(now);
-        if (mapTarget != null) UpdateHuntMap(now);
         if (hunts.Count == 0 && now >= timedUntil)
         {
             StopSonar();

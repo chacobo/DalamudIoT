@@ -19,8 +19,7 @@ public sealed partial class Plugin
     [PluginService] internal static IObjectTable Objects { get; private set; } = null!;
 
     private Hunt? pendingHunt;
-    private Hunt? mapTarget;
-    private long mapUntil;
+    private bool mapRequested;
     private bool waitingForParty;
     private bool worldTrip, arrived, automaticTrip;
     private int teleportAttempts;
@@ -33,7 +32,6 @@ public sealed partial class Plugin
 
     private void ResetTravel()
     {
-        mapTarget = null;
         ResetSearch();
         ResetTeleport();
         travelMessage = "";
@@ -43,6 +41,7 @@ public sealed partial class Plugin
     {
         joinOnArrival = false;
         pendingHunt = null;
+        mapRequested = false;
         waitingForParty = false;
         worldTrip = arrived = automaticTrip = false;
         teleportAttempts = 0;
@@ -216,11 +215,6 @@ public sealed partial class Plugin
         if (zoneSeen || ChangingArea)
         {
             Log.Information($"Hunt teleport zone transition observed. Cast={castSeen}, native request={requestSeen}.");
-            if (saved.AutoMap)
-            {
-                mapTarget = pendingHunt;
-                mapUntil = now + 30_000;
-            }
             ResetTeleport();
             travelMessage = "";
             return;
@@ -246,21 +240,13 @@ public sealed partial class Plugin
         observingTeleport = false;
     }
 
-    private void UpdateHuntMap(long now)
+    private void OpenHuntMap(Hunt target, object? handler)
     {
-        if (mapTarget is not { } target) return;
-        if (!saved.AutoMap || now >= mapUntil || target != selectedMark || target.Dead || !hunts.Contains(target))
-        {
-            mapTarget = null;
-            return;
-        }
-        // Wait for the selected world, territory and instance after the loading screen.
-        // Never substitute another local mark or wait on Party Finder.
-        if (currentMark != target || !ReadyForUi || Objects.LocalPlayer is not { IsTargetable: true } ||
-            OverlayVisible("NowLoading") || OverlayVisible("FadeMiddle") || OverlayVisible("FadeBack")) return;
-        mapTarget = null;
-        Commands.Commands.TryGetValue("/sonar", out var sonar);
-        if (!Hunt.OpenMap(target, sonar?.Handler.Target, out var result))
+        // The player is still at the departure point. Use the locked destination,
+        // and don't reopen the map if the game later rejects and retries the cast.
+        if (!saved.AutoMap || mapRequested || target != selectedMark || target.Dead || !hunts.Contains(target)) return;
+        mapRequested = true;
+        if (!Hunt.OpenMap(target, handler, out var result))
             travelMessage = "Could not open the selected hunt in Sonar.";
         Log.Information($"Hunt map: {result}.");
     }
@@ -361,6 +347,7 @@ public sealed partial class Plugin
         if (observingTeleport)
         {
             travelMessage = "";
+            OpenHuntMap(target, sonar?.Handler.Target);
             ObserveTeleport(now);
             return;
         }
