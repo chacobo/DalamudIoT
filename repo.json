@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.23.0",
+    "AssemblyVersion": "0.6.24.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.23/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.23/DalamudIoT.zip",
-    "LastUpdate": 1798763862,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.24/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.24/DalamudIoT.zip",
+    "LastUpdate": 1798777207,
     "DownloadCount": 0,
-    "Changelog": "Set flag and open map now follows Travel to hunt location immediately. Sonar opens the selected mark's map once on teleport acceptance, before arrival and independently of Party Finder."
+    "Changelog": "New optional hunt arrival steps: PLD + Iron Will and Flying Mount Roulette. Mount on your current job or wait for confirmed PLD and Iron Will when both are enabled. Both default off."
   }
 ]
