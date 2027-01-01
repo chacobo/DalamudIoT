@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.21.0",
+    "AssemblyVersion": "0.6.22.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.21/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.21/DalamudIoT.zip",
-    "LastUpdate": 1798756059,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.22/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.22/DalamudIoT.zip",
+    "LastUpdate": 1798763669,
     "DownloadCount": 0,
-    "Changelog": "Preview the row fade with Test duty, Test Sonar or /pagertest on updated GamePager matrices. Sonar turns orange after the first fifth of the test. Use GamePager 0.7.1 or the direct matrix preset."
+    "Changelog": "New optional final step: Set flag and open map. After teleport, use Sonar's map action for the selected live hunt on the matching world, territory and instance. Independent of Party Finder."
   }
 ]
