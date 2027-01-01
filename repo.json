@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.26.0",
+    "AssemblyVersion": "0.6.27.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.26/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.26/DalamudIoT.zip",
-    "LastUpdate": 1798780506,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.27/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.27/DalamudIoT.zip",
+    "LastUpdate": 1798816074,
     "DownloadCount": 0,
-    "Changelog": "Preferred job now shows only combat jobs. Base classes, crafters and gatherers have been removed."
+    "Changelog": "Skip automatic hunt travel during dialogue, quest events and cutscenes. Alerts remain active. Use Travel manually after the scene."
   }
 ]
