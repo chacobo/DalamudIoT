@@ -70,12 +70,7 @@ public sealed partial class Plugin : IDalamudPlugin
             saved = new Settings();
             saved.UseCorners();
         }
-        if (saved.Version < 2)
-        {
-            // The original AutoTravel checkbox enabled both legs of the trip.
-            saved.AutoLocation = saved.AutoTravel;
-            saved.Version = 2;
-        }
+        saved.Upgrade();
         draft = saved.Copy();
         ValidateDevice();
         RestoreHunts();
@@ -120,7 +115,7 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             var open = true;
             var frame = ImGui.GetFrameHeight();
-            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 23 * frame), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 25 * frame), ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSizeConstraints(new Vector2(ActionWidth, 6 * frame), new Vector2(float.MaxValue));
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
                 ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
@@ -143,7 +138,7 @@ public sealed partial class Plugin : IDalamudPlugin
         finally { ImGui.End(); }
     }
 
-    private static float AutomationWidth => ImGui.CalcTextSize("Travel to hunt location").X + 2 * ImGui.GetFrameHeight();
+    private static float AutomationWidth => ImGui.CalcTextSize("Auto stance: Royal Guard").X + 2 * ImGui.GetFrameHeight();
     private static float ActionWidth => ImGui.CalcTextSize("Leave / Travel home").X +
         ImGui.CalcTextSize("Turn off Sonar light").X + 6 * ImGui.GetFrameHeight();
     private static float DestinationWidth => ImGui.CalcTextSize("Travel   Oldest").X + ImGui.GetFrameHeight();
@@ -228,12 +223,11 @@ public sealed partial class Plugin : IDalamudPlugin
         FlowArrow();
         changed |= ImGui.Checkbox("Join hunt group", ref draft.AutoJoinHunt);
         ImGui.TextDisabled("After world travel only");
-        FlowArrow();
-        changed |= ImGui.Checkbox("PLD + Iron Will", ref draft.AutoPaladin);
-        ImGui.TextDisabled("On hunt arrival");
-        FlowArrow();
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextUnformatted("On hunt arrival");
+        changed |= DrawJobSelector();
         changed |= ImGui.Checkbox("Flying Mount Roulette", ref draft.AutoMount);
-        ImGui.TextDisabled("After stance if enabled");
         if (changed) SaveChanges();
     }
 

@@ -20,7 +20,9 @@ public sealed class Settings : IPluginConfiguration
     public bool AutoLocation;
     public bool AutoJoinHunt;
     public bool AutoMap;
-    public bool AutoPaladin;
+    public bool AutoPaladin; // Legacy v2 configuration only.
+    public uint PreferredJob;
+    public bool AutoStance;
     public bool AutoMount;
     public Vector3 DutyColor = Vector3.UnitY;
     public Vector3 SonarColor = new(0, 0.5f, 1);
@@ -28,6 +30,19 @@ public sealed class Settings : IPluginConfiguration
     public int Seconds = 5;
 
     internal Settings Copy() => (Settings)MemberwiseClone();
+
+    internal void Upgrade()
+    {
+        if (Version < 2) AutoLocation = AutoTravel;
+        if (Version >= 3) return;
+        if (AutoPaladin)
+        {
+            PreferredJob = 19;
+            AutoStance = true;
+            AutoPaladin = false;
+        }
+        Version = 3;
+    }
 
     internal void UseCorners()
     {
