@@ -3,7 +3,7 @@
     "Author": "chacobo",
     "Name": "DalamudIoT",
     "InternalName": "DalamudIoT",
-    "AssemblyVersion": "0.6.25.0",
+    "AssemblyVersion": "0.6.26.0",
     "Description": "Toggle the hunt popup with /iot. Configure GamePager or direct ESPHome with /iotconfig. Test with /pagertest.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/chacobo/DalamudIoT",
@@ -14,10 +14,10 @@
     "LoadPriority": 0,
     "Punchline": "Flash ESPHome lights directly for Duty Finder and Sonar alerts.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.25/DalamudIoT.zip",
-    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.25/DalamudIoT.zip",
-    "LastUpdate": 1798778862,
+    "DownloadLinkInstall": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.26/DalamudIoT.zip",
+    "DownloadLinkUpdate": "https://github.com/chacobo/DalamudIoT/releases/download/v0.6.26/DalamudIoT.zip",
+    "LastUpdate": 1798780506,
     "DownloadCount": 0,
-    "Changelog": "On hunt arrival: choose a preferred class or job by role, icon and level. Locked entries are disabled. Tank stance adapts to your selection. Existing Paladin, Iron Will and mount settings carry over."
+    "Changelog": "Preferred job now shows only combat jobs. Base classes, crafters and gatherers have been removed."
   }
 ]
