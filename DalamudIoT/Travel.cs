@@ -59,9 +59,22 @@ public sealed partial class Plugin
 
     private bool OnWorld(Hunt target) => Player.CurrentWorld.Value.Name.ToString() == target.World;
 
+    // Lifestream clicks visible Talk windows while busy. Check before creating a trip:
+    // waiting for dialogue to close would turn a skipped report into a delayed departure.
+    private static bool InStoryScene() =>
+        Conditions[ConditionFlag.WatchingCutscene] || Conditions[ConditionFlag.WatchingCutscene78] ||
+        Conditions[ConditionFlag.OccupiedInCutSceneEvent] || Conditions[ConditionFlag.OccupiedInQuestEvent] ||
+        Conditions[ConditionFlag.OccupiedInEvent] || OverlayVisible("Talk");
+
     private void StartTravel(Hunt target, long now, bool soloOnly = false)
     {
         if (!hunts.Contains(target) || target.Dead) { travelMessage = "Hunt no longer active."; return; }
+        if (soloOnly && InStoryScene())
+        {
+            travelMessage = "Auto-travel skipped during dialogue or cutscene. Use Travel when ready.";
+            Log.Information("Sonar auto-travel skipped: dialogue or cutscene active.");
+            return;
+        }
         BeginTravel(target, now, soloOnly);
     }
 
