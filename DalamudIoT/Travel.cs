@@ -32,6 +32,7 @@ public sealed partial class Plugin
 
     private void ResetTravel()
     {
+        arrival = null;
         ResetSearch();
         ResetTeleport();
         travelMessage = "";
@@ -215,6 +216,8 @@ public sealed partial class Plugin
         if (zoneSeen || ChangingArea)
         {
             Log.Information($"Hunt teleport zone transition observed. Cast={castSeen}, native request={requestSeen}.");
+            if (pendingHunt is { } target && (saved.AutoPaladin || saved.AutoMount))
+                arrival = new HuntArrival(target, saved, now);
             ResetTeleport();
             travelMessage = "";
             return;
@@ -333,7 +336,7 @@ public sealed partial class Plugin
         Commands.Commands.TryGetValue("/sonar", out var sonar);
         teleportAttempts++;
         retryTeleportAt = 0;
-        observingTeleport = worldTrip || saved.AutoMap; // Capture even synchronous game errors.
+        observingTeleport = worldTrip || saved.AutoMap || saved.AutoPaladin || saved.AutoMount;
         teleportRejected = requestSeen = false;
         var accepted = Hunt.Teleport(target, sonar?.Handler.Target, out var result);
         Log.Information($"Hunt teleport attempt {teleportAttempts}: {result}.");

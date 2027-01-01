@@ -120,7 +120,7 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             var open = true;
             var frame = ImGui.GetFrameHeight();
-            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 17 * frame), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(FullHuntWidth + AutomationWidth + 4 * frame, 23 * frame), ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowSizeConstraints(new Vector2(ActionWidth, 6 * frame), new Vector2(float.MaxValue));
             var show = ImGui.Begin("Sonar alert###DalamudIoTSonar", ref open,
                 ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing);
@@ -228,6 +228,12 @@ public sealed partial class Plugin : IDalamudPlugin
         FlowArrow();
         changed |= ImGui.Checkbox("Join hunt group", ref draft.AutoJoinHunt);
         ImGui.TextDisabled("After world travel only");
+        FlowArrow();
+        changed |= ImGui.Checkbox("PLD + Iron Will", ref draft.AutoPaladin);
+        ImGui.TextDisabled("On hunt arrival");
+        FlowArrow();
+        changed |= ImGui.Checkbox("Flying Mount Roulette", ref draft.AutoMount);
+        ImGui.TextDisabled("After stance if enabled");
         if (changed) SaveChanges();
     }
 
@@ -261,6 +267,7 @@ public sealed partial class Plugin : IDalamudPlugin
         if (saved.Sonar && !next.Sonar) ClearSonar();
         if (!next.ShowHuntParty) ResetHuntParty();
         if (!next.AutoJoinHunt) ResetSearch();
+        if (arrival != null) arrival.ApplySettings(next);
         saved = next;
         ValidateDevice();
         status = "Saved automatically.";
@@ -341,6 +348,7 @@ public sealed partial class Plugin : IDalamudPlugin
             }
         }
         else if (waitingForParty) ImGui.TextUnformatted("Waiting for party to clear before returning home...");
+        else if (arrival != null && ImGui.Button("Cancel arrival actions")) arrival = null;
         else if (hunts.Count == 0 && now < timedUntil) ImGui.TextUnformatted("Sonar map alert");
         if (!waitingForParty && pendingHunt == null && canGoHome)
             ImGui.TextWrapped("Travel leaves your party or disbands it if you lead.");
@@ -603,6 +611,7 @@ public sealed partial class Plugin : IDalamudPlugin
             : null;
         UpdateTravel(now);
         if (searchTarget != null) UpdateSearch(now);
+        if (arrival != null) UpdateArrival(now);
         if (hunts.Count == 0 && now >= timedUntil)
         {
             StopSonar();
