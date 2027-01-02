@@ -35,8 +35,29 @@ internal sealed class Hunt(string name, string world, string instance, uint terr
         }
         return count == 1 ? single : engaged == 1 ? pulled : null;
     }
-    internal string Name { get; } = name;
-    internal string DisplayName { get; } = name.StartsWith("Rank ", StringComparison.Ordinal) ? name[5..] : name;
+    internal string Name { get; private set; } = name;
+    private const string MinionPrefix = "Rank SSMinion:";
+    internal static bool IsMinion(string rankName) => rankName.StartsWith(MinionPrefix, StringComparison.Ordinal);
+    internal static bool IsBoss(string rankName) => rankName.StartsWith("Rank SS:", StringComparison.Ordinal);
+    internal bool AwaitingBoss => IsMinion(Name);
+    internal string DisplayName => AwaitingBoss ? $"SS: awaiting boss ({Name[MinionPrefix.Length..].Trim()})" :
+        Name.StartsWith("Rank ", StringComparison.Ordinal) ? Name[5..] : Name;
+
+    // Keep the same object and list position so selection, travel and party search
+    // follow the encounter. A boss death can arrive without its sighting.
+    internal static int MatchReport(List<Hunt> rows, string name, string world, string instance, uint zone, bool killed)
+    {
+        var minion = IsMinion(name);
+        var ss = minion || IsBoss(name);
+        if (minion && killed) return -1;
+        var index = rows.FindIndex(h => h.World == world && h.Instance == instance &&
+            (ss ? h.Territory == zone && (h.AwaitingBoss || IsBoss(h.Name)) : h.Name == name));
+        if (index < 0 || killed) return index;
+        var row = rows[index];
+        row.Territory = zone;
+        if (row.AwaitingBoss) row.Name = name;
+        return index;
+    }
     internal string World { get; } = world;
     internal string Instance { get; } = instance;
     private bool? started;
@@ -89,12 +110,20 @@ internal sealed class Hunt(string name, string world, string instance, uint terr
                 var name = $"Rank {Read(info, "Rank")}: {Read(info, "Name")}";
                 if (!reports.Any(h => h.Name == name && h.Instance == instance)) continue;
                 var world = Read(getWorld.Invoke(null, [state]), "Name") as string;
-                var match = reports.Find(h => h.World == world && h.Name == name && h.Instance == instance);
+                var match = reports.Find(h => h.World == world && h.Name == name && h.Instance == instance &&
+                    (!(h.AwaitingBoss || IsBoss(h.Name)) || Read(state, "ZoneId") is uint territory && h.Territory == territory));
                 if (match is null) continue;
                 if (openMap && (match.Territory == 0 || Read(state, "ZoneId") is not uint zone ||
                     zone != match.Territory || Read(state, "Status")?.ToString() == "Killed")) continue;
                 var relay = relayProperty?.GetValue(state);
-                if (Read(relay, "CurrentHp") is uint hp && Read(relay, "MaxHp") is uint max && max > 0)
+                if (match.AwaitingBoss)
+                {
+                    // Individual minions are travel destinations only. Never use their
+                    // HP, pull or death as the state of the whole encounter.
+                    if (match != destination || Read(state, "Status")?.ToString() == "Killed" ||
+                        Read(relay, "CurrentHp") is uint minionHp && minionHp == 0) continue;
+                }
+                else if (Read(relay, "CurrentHp") is uint hp && Read(relay, "MaxHp") is uint max && max > 0)
                 {
                     match.started = Read(relay, "IsPulled") as bool? ?? hp < max;
                     match.dead = hp == 0;

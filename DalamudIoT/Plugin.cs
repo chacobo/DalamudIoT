@@ -325,7 +325,7 @@ public sealed partial class Plugin : IDalamudPlugin
                     if (hunt.Dead || hunt.World.Length == 0) ImGui.TextUnformatted("Unavailable");
                     else if (waitingForParty || pendingHunt != null)
                         ImGui.TextUnformatted(hunt == pendingHunt ? "Selected" : "-");
-                    else if (ImGui.Button($"Travel##{hunt.Name}|{hunt.Instance}|{hunt.World}")) StartTravel(hunt, now);
+                    else if (ImGui.Button($"Travel##{hunt.Name}|{hunt.Instance}|{hunt.World}|{hunt.Territory}")) StartTravel(hunt, now);
                     if (hunt == oldest) { ImGui.SameLine(); ImGui.TextUnformatted("Oldest"); }
                 }
             }
@@ -473,14 +473,13 @@ public sealed partial class Plugin : IDalamudPlugin
                     || (token.StartsWith('i') && uint.TryParse(token[1..], out _)) ? token : "";
                 var world = new string(text[(start + 1)..end].Where(char.IsLetterOrDigit).ToArray());
                 if (world.Length == 0) return;
-                var main = name.StartsWith("Rank SS:", StringComparison.Ordinal);
-                var minion = name.StartsWith("Rank SSMinion:", StringComparison.Ordinal);
+                var main = Hunt.IsBoss(name);
+                var minion = Hunt.IsMinion(name);
                 var cycle = (world, instance, map.TerritoryType.RowId);
-                // Minion deaths can empty the list well before the boss appears.
                 if (main && dead) ssCycles.Remove(cycle);
                 var first = !dead && (main || minion) && ssCycles.Add(cycle);
-                var index = hunts.FindIndex(h => h.Name == name && h.World == world && h.Instance == instance);
-                if (index >= 0 && !dead) hunts[index].Territory = map.TerritoryType.RowId;
+                var index = Hunt.MatchReport(hunts, name, world, instance, map.TerritoryType.RowId, dead);
+                if (main && !dead && index >= 0) nextHealthCheck = 0;
                 if (dead && index >= 0)
                 {
                     if (hunts[index] == pendingHunt || hunts[index] == searchTarget) CancelEndedHunt();
